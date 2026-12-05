@@ -803,12 +803,12 @@
 
         <!-- Self-Host Firebase Config Panel -->
         <div id="auth-config-panel" class="hidden space-y-3">
-          <p class="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
-            Nếu bạn tải file HTML này lên <strong>Netlify Drop / GitHub Pages</strong> để mở trên điện thoại, hãy dán object <code>firebaseConfig</code> (dạng JSON) vào đây để bật đồng bộ đám mây riêng:
-          </p>
+          <div class="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-[11px] text-emerald-700 dark:text-emerald-300 leading-relaxed">
+            ✓ Đã tích hợp sẵn cấu hình đám mây mặc định (<strong>hseaflow-f2a69</strong>). Mở trên điện thoại hay máy lạ đều tự động kết nối ngay — chỉ dán JSON bên dưới nếu muốn đổi sang project Firebase riêng khác.
+          </div>
           <textarea id="custom-firebase-config-input" rows="5" placeholder='{"apiKey":"...","authDomain":"...","projectId":"..."}' class="w-full px-3 py-2 text-[11px] font-mono rounded-xl border border-zinc-900/15 dark:border-white/15 bg-white/70 dark:bg-white/5 focus:outline-none resize-none"></textarea>
           <div class="flex items-center justify-between gap-2">
-            <button type="button" onclick="clearCustomFirebaseConfig()" class="px-3 py-2 rounded-full border border-zinc-900/15 dark:border-white/15 hover:bg-zinc-900/5 dark:hover:bg-white/10 text-xs font-medium transition">Xóa cấu hình</button>
+            <button type="button" onclick="clearCustomFirebaseConfig()" class="px-3 py-2 rounded-full border border-zinc-900/15 dark:border-white/15 hover:bg-zinc-900/5 dark:hover:bg-white/10 text-xs font-medium transition">Dùng mặc định</button>
             <button type="button" onclick="saveCustomFirebaseConfig()" class="px-4 py-2 rounded-full bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 hover:opacity-90 text-xs font-semibold transition">Lưu & Kết nối lại</button>
           </div>
         </div>
@@ -1048,6 +1048,7 @@
       signInWithEmailAndPassword,
       signInAnonymously,
       signInWithCustomToken,
+      updateProfile,
       signOut,
       onAuthStateChanged
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
@@ -1059,6 +1060,15 @@
       onSnapshot
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
+    const DEFAULT_FIREBASE_CONFIG = {
+      apiKey: "AIzaSyAtIhSZTO0A-bfqNoBKHNHrq11CKbGikkk",
+      authDomain: "hseaflow-f2a69.firebaseapp.com",
+      projectId: "hseaflow-f2a69",
+      storageBucket: "hseaflow-f2a69.firebasestorage.app",
+      messagingSenderId: "601471247217",
+      appId: "1:601471247217:web:920f9411fc012114940cd0"
+    };
+
     const CUSTOM_FB_KEY = 'hseaflow_custom_firebase_config_v1';
     const SESSION_KEY = 'hseaflow_cloud_session_v1';
     const appId = typeof __app_id !== 'undefined' ? __app_id : 'hseaflow-default';
@@ -1069,6 +1079,9 @@
     let activeAccount = null; // { uid, email, displayName, mode: 'auth'|'vault' }
     let unsubscribeSnapshot = null;
     let isApplyingCloudUpdate = false;
+    let isAuthFlowInProgress = false;
+    let syncDebounceTimer = null;
+    let pendingPayload = null;
 
     async function sha256Hex(str) {
       const buf = new TextEncoder().encode(str);
@@ -1081,14 +1094,16 @@
         const customRaw = localStorage.getItem(CUSTOM_FB_KEY);
         if (customRaw) {
           const parsed = JSON.parse(customRaw);
-          if (parsed && parsed.apiKey) return parsed;
+          if (parsed && parsed.apiKey && parsed.projectId) return parsed;
         }
       } catch (e) {}
       if (typeof __firebase_config !== 'undefined' && __firebase_config) {
-        const cfg = typeof __firebase_config === 'string' ? JSON.parse(__firebase_config) : __firebase_config;
-        if (cfg && cfg.apiKey) return cfg;
+        try {
+          const cfg = typeof __firebase_config === 'string' ? JSON.parse(__firebase_config) : __firebase_config;
+          if (cfg && cfg.apiKey && cfg.projectId) return cfg;
+        } catch (e) {}
       }
-      return null;
+      return DEFAULT_FIREBASE_CONFIG;
     }
 
     try {
@@ -1103,8 +1118,14 @@
       console.warn('Cloud sync not configured:', err);
     }
 
-    async function ensureFirebaseAuthSession() {
+    async function ensureFirebaseAuthSession(account) {
       if (!auth) return null;
+      if (account && account.mode === 'auth') {
+        if (!auth.currentUser && typeof auth.authStateReady === 'function') {
+          await auth.authStateReady();
+        }
+        return auth.currentUser;
+      }
       if (auth.currentUser) return auth.currentUser;
       if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
         const cred = await signInWithCustomToken(auth, __initial_auth_token);
@@ -1125,32 +1146,68 @@
       return doc(db, 'artifacts', appId, 'public', 'data', 'hseaflow_accounts', emailHash);
     }
 
+    function buildSafeCloudPayload(payload, account) {
+      const raw = payload || (typeof window.__getCloudPayload === 'function' ? window.__getCloudPayload() : {});
+      const safePayload = {
+        filters: Array.isArray(raw.filters) ? raw.filters : [],
+        events: Array.isArray(raw.events) ? raw.events : [],
+        completedOccurrences: raw.completedOccurrences && typeof raw.completedOccurrences === 'object' ? raw.completedOccurrences : {},
+        theme: raw.theme === 'light' ? 'light' : 'dark',
+        density: raw.density === 'compact' ? 'compact' : 'standard',
+        customPomoMinutes: typeof raw.customPomoMinutes === 'number' ? raw.customPomoMinutes : 25,
+        bgSettings: raw.bgSettings && typeof raw.bgSettings === 'object' ? { ...raw.bgSettings } : null,
+        displayName: account?.displayName || '',
+        updatedAt: Date.now()
+      };
+      if (safePayload.bgSettings?.customImage && safePayload.bgSettings.customImage.length > 400000) {
+        safePayload.bgSettings = { ...safePayload.bgSettings, mode: 'preset', customImage: '' };
+      }
+      return safePayload;
+    }
+
     function mapAuthError(code) {
       const map = {
         'auth/invalid-email': 'Địa chỉ email không hợp lệ.',
         'auth/user-not-found': 'Không tìm thấy tài khoản với email này.',
         'auth/wrong-password': 'Mật khẩu không chính xác.',
         'auth/invalid-credential': 'Email hoặc mật khẩu không chính xác.',
+        'auth/missing-password': 'Vui lòng nhập mật khẩu.',
         'auth/email-already-in-use': 'Email này đã được đăng ký tài khoản khác.',
         'auth/weak-password': 'Mật khẩu quá yếu (cần tối thiểu 6 ký tự).',
-        'auth/too-many-requests': 'Thử lại quá nhiều lần. Vui lòng đợi ít phút.'
+        'auth/too-many-requests': 'Thử lại quá nhiều lần. Vui lòng đợi ít phút.',
+        'auth/network-request-failed': 'Lỗi kết nối mạng. Vui lòng kiểm tra Internet và thử lại.',
+        'auth/unauthorized-domain': 'Tên miền hiện tại chưa được cấp phép trong Firebase Authentication.'
       };
       return map[code] || 'Không thể xác thực. Vui lòng thử lại.';
     }
 
     function attachRealtimeSync(account) {
       if (!db || !account) return;
-      if (unsubscribeSnapshot) unsubscribeSnapshot();
+      if (unsubscribeSnapshot) {
+        unsubscribeSnapshot();
+        unsubscribeSnapshot = null;
+      }
 
       const docRef = getDataDocRef(account);
       unsubscribeSnapshot = onSnapshot(docRef, (snap) => {
+        if (snap.metadata.hasPendingWrites) return;
         if (snap.exists()) {
           const data = snap.data();
-          isApplyingCloudUpdate = true;
-          if (typeof window.__applyCloudState === 'function') {
-            window.__applyCloudState(data);
+          if (data.displayName && account.displayName !== data.displayName && account.displayName === account.email?.split('@')[0]) {
+            account.displayName = data.displayName;
+            localStorage.setItem(SESSION_KEY, JSON.stringify(account));
+            if (typeof window.__onCloudAuthChange === 'function') {
+              window.__onCloudAuthChange(account);
+            }
           }
-          isApplyingCloudUpdate = false;
+          isApplyingCloudUpdate = true;
+          try {
+            if (typeof window.__applyCloudState === 'function') {
+              window.__applyCloudState(data);
+            }
+          } finally {
+            isApplyingCloudUpdate = false;
+          }
         }
       }, (err) => {
         console.error('Firestore onSnapshot error:', err);
@@ -1174,16 +1231,42 @@
       }
     }
 
+    async function writeCloudDocNow(payload) {
+      if (!firebaseReady || !db || !activeAccount) return;
+      const sessionUser = await ensureFirebaseAuthSession(activeAccount);
+      if (activeAccount.mode === 'auth' && (!sessionUser || sessionUser.uid !== activeAccount.uid)) {
+        throw new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
+      }
+      const safePayload = buildSafeCloudPayload(payload, activeAccount);
+      await setDoc(getDataDocRef(activeAccount), safePayload);
+    }
+
+    // Flush any pending debounced cloud save when switching tabs/closing mobile browser
+    window.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden' && syncDebounceTimer && pendingPayload && activeAccount) {
+        clearTimeout(syncDebounceTimer);
+        syncDebounceTimer = null;
+        const toFlush = pendingPayload;
+        pendingPayload = null;
+        writeCloudDocNow(toFlush).catch((err) => console.error('Lỗi đồng bộ khi ẩn trang:', err));
+      }
+    });
+
     // Restore persisted session on boot
     if (firebaseReady && auth) {
       onAuthStateChanged(auth, async (fbUser) => {
-        if (fbUser && fbUser.email && !activeAccount) {
-          setActiveAccount({
-            uid: fbUser.uid,
-            email: fbUser.email,
-            displayName: fbUser.displayName || fbUser.email.split('@')[0],
-            mode: 'auth'
-          });
+        if (isAuthFlowInProgress) return;
+        if (fbUser && fbUser.email) {
+          if (!activeAccount || activeAccount.uid !== fbUser.uid) {
+            setActiveAccount({
+              uid: fbUser.uid,
+              email: fbUser.email,
+              displayName: fbUser.displayName || fbUser.email.split('@')[0],
+              mode: 'auth'
+            });
+          }
+        } else if (activeAccount && activeAccount.mode === 'auth') {
+          setActiveAccount(null);
         }
       });
 
@@ -1193,7 +1276,7 @@
           if (saved) {
             const parsed = JSON.parse(saved);
             if (parsed && parsed.mode === 'vault' && parsed.uid) {
-              await ensureFirebaseAuthSession();
+              await ensureFirebaseAuthSession(parsed);
               setActiveAccount(parsed);
             }
           }
@@ -1207,9 +1290,10 @@
       async login(email, password) {
         if (!firebaseReady || !auth) throw new Error('Chưa cấu hình đám mây. Hãy dán Firebase Config ở tab Cấu hình Cloud.');
         const normalizedEmail = email.trim().toLowerCase();
+        isAuthFlowInProgress = true;
 
-        // 1. Try native Firebase Email/Password Auth first
         try {
+          // 1. Native Firebase Email/Password Auth
           const cred = await signInWithEmailAndPassword(auth, normalizedEmail, password);
           const acc = {
             uid: cred.user.uid,
@@ -1217,16 +1301,30 @@
             displayName: cred.user.displayName || normalizedEmail.split('@')[0],
             mode: 'auth'
           };
-          const snap = await getDoc(getDataDocRef(acc));
-          if (!snap.exists() && typeof window.__getCloudPayload === 'function') {
-            await setDoc(getDataDocRef(acc), window.__getCloudPayload(), { merge: true });
+          const docRef = getDataDocRef(acc);
+          const snap = await getDoc(docRef);
+          if (snap.exists()) {
+            const cloudData = snap.data();
+            if (!cred.user.displayName && cloudData.displayName) {
+              acc.displayName = cloudData.displayName;
+            }
+            isApplyingCloudUpdate = true;
+            try {
+              if (typeof window.__applyCloudState === 'function') {
+                window.__applyCloudState(cloudData);
+              }
+            } finally {
+              isApplyingCloudUpdate = false;
+            }
+          } else if (typeof window.__getCloudPayload === 'function') {
+            await setDoc(docRef, buildSafeCloudPayload(window.__getCloudPayload(), acc));
           }
           setActiveAccount(acc);
           return acc;
         } catch (err) {
-          // 2. Fallback to Firestore SHA-256 Vault if Email/Password provider is disabled in sandbox
+          // 2. Fallback to Firestore SHA-256 Vault only if Email/Password provider is disabled
           if (err.code === 'auth/operation-not-allowed' || err.code === 'auth/configuration-not-found' || err.code === 'auth/admin-restricted-operation') {
-            await ensureFirebaseAuthSession();
+            await ensureFirebaseAuthSession({ mode: 'vault' });
             const emailHash = await sha256Hex(normalizedEmail);
             const passHash = await sha256Hex(`${normalizedEmail}::${password}`);
             const accSnap = await getDoc(getVaultAccountRef(emailHash));
@@ -1243,26 +1341,32 @@
             return acc;
           }
           throw new Error(mapAuthError(err.code));
+        } finally {
+          isAuthFlowInProgress = false;
         }
       },
       async register(email, password, displayName) {
         if (!firebaseReady || !auth) throw new Error('Chưa cấu hình đám mây. Hãy dán Firebase Config ở tab Cấu hình Cloud.');
         const normalizedEmail = email.trim().toLowerCase();
         const cleanName = (displayName || '').trim() || normalizedEmail.split('@')[0];
+        isAuthFlowInProgress = true;
 
-        // 1. Try native Firebase Email/Password Auth first
         try {
+          // 1. Native Firebase Email/Password Auth
           const cred = await createUserWithEmailAndPassword(auth, normalizedEmail, password);
+          try {
+            await updateProfile(cred.user, { displayName: cleanName });
+          } catch (e) {}
           const acc = { uid: cred.user.uid, email: cred.user.email, displayName: cleanName, mode: 'auth' };
           if (typeof window.__getCloudPayload === 'function') {
-            await setDoc(getDataDocRef(acc), window.__getCloudPayload(), { merge: true });
+            await setDoc(getDataDocRef(acc), buildSafeCloudPayload(window.__getCloudPayload(), acc));
           }
           setActiveAccount(acc);
           return acc;
         } catch (err) {
-          // 2. Fallback to Firestore SHA-256 Vault if Email/Password provider is disabled
+          // 2. Fallback to Firestore SHA-256 Vault only if Email/Password provider is disabled
           if (err.code === 'auth/operation-not-allowed' || err.code === 'auth/configuration-not-found' || err.code === 'auth/admin-restricted-operation') {
-            await ensureFirebaseAuthSession();
+            await ensureFirebaseAuthSession({ mode: 'vault' });
             const emailHash = await sha256Hex(normalizedEmail);
             const accRef = getVaultAccountRef(emailHash);
             const existing = await getDoc(accRef);
@@ -1276,32 +1380,57 @@
             });
             const acc = { uid: emailHash, email: normalizedEmail, displayName: cleanName, mode: 'vault' };
             if (typeof window.__getCloudPayload === 'function') {
-              await setDoc(getDataDocRef(acc), window.__getCloudPayload(), { merge: true });
+              await setDoc(getDataDocRef(acc), buildSafeCloudPayload(window.__getCloudPayload(), acc));
             }
             setActiveAccount(acc);
             return acc;
           }
           throw new Error(mapAuthError(err.code));
+        } finally {
+          isAuthFlowInProgress = false;
         }
       },
       async logout() {
+        if (syncDebounceTimer) {
+          clearTimeout(syncDebounceTimer);
+          syncDebounceTimer = null;
+        }
+        pendingPayload = null;
         setActiveAccount(null);
         if (firebaseReady && auth && auth.currentUser && !auth.currentUser.isAnonymous) {
           await signOut(auth);
         }
       },
-      async pushState(payload) {
+      async pushState(payload, options = {}) {
         if (!firebaseReady || !db || !activeAccount || isApplyingCloudUpdate) return;
-        try {
-          await ensureFirebaseAuthSession();
-          const safePayload = { ...payload, updatedAt: Date.now() };
-          if (safePayload.bgSettings?.customImage && safePayload.bgSettings.customImage.length > 400000) {
-            safePayload.bgSettings = { ...safePayload.bgSettings, mode: 'preset', customImage: '' };
+        if (options.immediate) {
+          if (syncDebounceTimer) {
+            clearTimeout(syncDebounceTimer);
+            syncDebounceTimer = null;
           }
-          await setDoc(getDataDocRef(activeAccount), safePayload, { merge: true });
-        } catch (err) {
-          console.error('Lỗi đồng bộ lên đám mây:', err);
+          pendingPayload = null;
+          try {
+            await writeCloudDocNow(payload);
+          } catch (err) {
+            console.error('Lỗi đồng bộ lên đám mây:', err);
+            if (options.throwOnError) throw err;
+          }
+          return;
         }
+
+        pendingPayload = payload;
+        if (syncDebounceTimer) clearTimeout(syncDebounceTimer);
+        syncDebounceTimer = setTimeout(async () => {
+          syncDebounceTimer = null;
+          const latest = pendingPayload;
+          pendingPayload = null;
+          if (!activeAccount || isApplyingCloudUpdate) return;
+          try {
+            await writeCloudDocNow(latest);
+          } catch (err) {
+            console.error('Lỗi đồng bộ lên đám mây:', err);
+          }
+        }, 300);
       }
     };
   </script>
@@ -1628,10 +1757,18 @@
       if (data.density === 'compact' || data.density === 'standard') state.density = data.density;
       if (typeof data.customPomoMinutes === 'number' && data.customPomoMinutes >= 1) {
         state.customPomoMinutes = data.customPomoMinutes;
+        if (!pomoRunning) {
+          pomoTotalSecs = state.customPomoMinutes * 60;
+          pomoRemainingSecs = pomoTotalSecs;
+          renderPomodoro();
+        }
       }
       if (data.bgSettings && typeof data.bgSettings === 'object') {
         bgSettings = { ...DEFAULT_BG_SETTINGS, ...data.bgSettings };
         applyBackgroundSettings();
+        try {
+          localStorage.setItem(BG_STORAGE_KEY, JSON.stringify(bgSettings));
+        } catch (e) {}
       }
       saveStateLocalOnly();
       renderAll();
@@ -1670,8 +1807,12 @@
         openAuthModal();
         return;
       }
-      await window.HseaCloud.pushState(window.__getCloudPayload());
-      showToast('Đã đồng bộ dữ liệu lên đám mây!', 'success');
+      try {
+        await window.HseaCloud.pushState(window.__getCloudPayload(), { immediate: true, throwOnError: true });
+        showToast('Đã đồng bộ dữ liệu lên đám mây!', 'success');
+      } catch (err) {
+        showToast(err?.message || 'Không thể đồng bộ lên đám mây. Kiểm tra kết nối mạng.', 'error');
+      }
     }
 
     function openAuthModal() {
