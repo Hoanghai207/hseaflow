@@ -8,9 +8,10 @@
   <meta name="theme-color" content="#07090f" />
   <title>HseaFlow — Thời khóa biểu & Timeline 24h</title>
 
-  <!-- Google Fonts: Playfair Display (Editorial Serif) & Inter (Crisp Sans) -->
+  <!-- Google Fonts & Firebase Preconnect -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&display=swap" rel="stylesheet" />
 
   <!-- Tailwind CSS CDN -->
@@ -29,14 +30,18 @@
     };
   </script>
 
-  <!-- html2canvas for PNG Export -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" defer></script>
-
   <style>
     :root {
       --bg-dim: 0.68;
-      --glass-blur: 20px;
-      --panel-alpha: 0.84;
+      --glass-blur: 8px;
+      --panel-alpha: 0.88;
+    }
+
+    @media (max-width: 767px) {
+      :root {
+        --glass-blur: 0px;
+        --panel-alpha: 0.94;
+      }
     }
 
     * {
@@ -54,7 +59,7 @@
       background-color: #f4f4f8;
     }
 
-    /* Full-viewport Atmospheric Background Layer */
+    /* Full-viewport Atmospheric Background Layer (GPU Composited) */
     #app-bg-layer {
       position: fixed;
       inset: 0;
@@ -62,6 +67,8 @@
       background-size: cover;
       background-position: center;
       background-repeat: no-repeat;
+      transform: translateZ(0);
+      backface-visibility: hidden;
       transition: filter 0.35s ease, background-image 0.35s ease;
     }
 
@@ -75,6 +82,8 @@
       inset: 0;
       z-index: -1;
       pointer-events: none;
+      transform: translateZ(0);
+      backface-visibility: hidden;
       background:
         radial-gradient(circle at 50% 35%, rgba(5, 7, 11, calc(var(--bg-dim) * 0.88)) 0%, rgba(5, 7, 11, var(--bg-dim)) 100%);
       transition: background 0.2s ease;
@@ -85,14 +94,15 @@
         radial-gradient(circle at 50% 35%, rgba(244, 244, 248, calc(var(--bg-dim) * 0.85)) 0%, rgba(228, 228, 236, calc(var(--bg-dim) + 0.08)) 100%);
     }
 
-    /* Unified Deep Smoked-Glass Panels (Sidebar, Calendar, Right Drawer) */
+    /* Static Outer Smoked-Glass Panels (Max 8px Desktop Blur, Disabled on Mobile) */
     .glass-panel,
     .glass-drawer {
-      background-color: rgba(255, 255, 255, 0.88);
+      background-color: rgba(255, 255, 255, 0.90);
       backdrop-filter: blur(var(--glass-blur));
       -webkit-backdrop-filter: blur(var(--glass-blur));
       border: 1px solid rgba(15, 23, 42, 0.10);
       box-shadow: 0 20px 50px rgba(0, 0, 0, 0.16);
+      transform: translateZ(0);
     }
 
     html.dark .glass-panel,
@@ -104,17 +114,72 @@
         0 20px 50px rgba(0, 0, 0, 0.65);
     }
 
+    /* Calendar Grid Shell: Semi-transparent RGBA without backdrop-filter wrapping #calendar-scroll for 60-120fps scrolling */
+    .calendar-grid-shell {
+      background-color: rgba(255, 255, 255, 0.91);
+      border: 1px solid rgba(15, 23, 42, 0.10);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.16);
+    }
+
+    html.dark .calendar-grid-shell {
+      background-color: rgba(11, 13, 19, var(--panel-alpha));
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.05),
+        0 20px 50px rgba(0, 0, 0, 0.65);
+    }
+
     .glass-modal {
-      background-color: rgba(255, 255, 255, 0.94);
-      backdrop-filter: blur(calc(var(--glass-blur) + 4px));
-      -webkit-backdrop-filter: blur(calc(var(--glass-blur) + 4px));
+      background-color: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(var(--glass-blur));
+      -webkit-backdrop-filter: blur(var(--glass-blur));
       border: 1px solid rgba(15, 23, 42, 0.12);
+      transform: translateZ(0);
     }
 
     html.dark .glass-modal {
-      background-color: rgba(11, 13, 19, 0.92);
+      background-color: rgba(11, 13, 19, 0.94);
       border: 1px solid rgba(255, 255, 255, 0.10);
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 28px 70px rgba(0, 0, 0, 0.8);
+    }
+
+    @media (max-width: 767px) {
+      .glass-panel,
+      .glass-drawer,
+      .glass-modal,
+      .glass-toolbar,
+      #sidebar-backdrop,
+      #drawer-backdrop,
+      #focus-overlay,
+      #auth-modal,
+      #bg-modal,
+      #filter-modal,
+      #ai-scan-modal,
+      #confirm-modal {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+      }
+    }
+
+    /* 60-120fps GPU-Accelerated 24h Scroll Container */
+    #calendar-scroll {
+      background-color: rgba(248, 250, 252, 0.45);
+      transform: translateZ(0);
+      will-change: scroll-position;
+      -webkit-overflow-scrolling: touch;
+      contain: layout paint;
+    }
+
+    html.dark #calendar-scroll {
+      background-color: rgba(7, 9, 15, 0.38);
+    }
+
+    #calendar-grid-wrapper {
+      contain: layout paint;
+    }
+
+    .day-col {
+      contain: layout style paint;
     }
 
     .glass-subcard {
@@ -128,11 +193,18 @@
     }
 
     .glass-toolbar {
-      background-color: rgba(255, 255, 255, 0.72);
+      background-color: rgba(255, 255, 255, 0.82);
     }
 
     html.dark .glass-toolbar {
-      background-color: rgba(11, 13, 19, 0.72);
+      background-color: rgba(11, 13, 19, 0.84);
+    }
+
+    @media (min-width: 768px) {
+      header.glass-toolbar {
+        backdrop-filter: blur(var(--glass-blur));
+        -webkit-backdrop-filter: blur(var(--glass-blur));
+      }
     }
 
     /* Subtle Scrollbars */
@@ -151,15 +223,18 @@
       background: rgba(161, 161, 170, 0.5);
     }
 
-    /* Drag & Resize Helpers */
+    /* Drag & Resize Helpers (Pure RGBA, no backdrop-filter, minimal transitions) */
     .event-card {
       user-select: none;
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
-      transition: transform 0.14s ease, opacity 0.18s ease, box-shadow 0.15s ease;
+      background-color: rgba(255, 255, 255, 0.93);
+      contain: layout style paint;
+      transition: opacity 0.15s ease, border-color 0.15s ease;
+    }
+    html.dark .event-card {
+      background-color: rgba(15, 18, 27, 0.90);
     }
     .event-card.dragging-active {
-      transform: scale(1.025);
+      transform: scale(1.02);
       opacity: 0.85 !important;
       z-index: 35 !important;
       box-shadow: 0 18px 36px -8px rgba(0, 0, 0, 0.65) !important;
@@ -169,12 +244,21 @@
       touch-action: none;
     }
 
-    /* Empty-Slot Hover Ghost & Drag-to-Select Preview */
+    /* Empty-Slot Hover Ghost & Drag-to-Select Preview (100% GPU Compositor via translate3d) */
     .slot-hover-ghost {
       pointer-events: none;
+      top: 0;
       border: 1.5px dashed rgba(125, 211, 252, 0.45);
-      background: rgba(125, 211, 252, 0.08);
-      transition: top 0.06s ease-out;
+      background: rgba(125, 211, 252, 0.09);
+      will-change: transform;
+      transform: translate3d(0, 0, 0);
+      contain: layout style paint;
+      transition: transform 0.06s ease-out;
+    }
+    @media (hover: none) and (pointer: coarse) {
+      .slot-hover-ghost {
+        display: none !important;
+      }
     }
     html:not(.dark) .slot-hover-ghost {
       border-color: rgba(14, 165, 233, 0.5);
@@ -182,11 +266,13 @@
     }
     .slot-select-preview {
       pointer-events: none;
+      top: 0;
       border: 1.5px solid rgba(125, 211, 252, 0.75);
-      background: rgba(56, 189, 248, 0.18);
+      background: rgba(56, 189, 248, 0.22);
       box-shadow: 0 8px 24px -8px rgba(56, 189, 248, 0.35);
-      backdrop-filter: blur(6px);
-      -webkit-backdrop-filter: blur(6px);
+      will-change: transform;
+      transform: translate3d(0, 0, 0);
+      contain: layout style paint;
     }
 
     /* Circular Pomodoro Rings */
@@ -401,7 +487,7 @@
     </aside>
 
     <!-- ==================== CENTER GLASS CALENDAR PANEL ==================== -->
-    <main class="flex-1 flex flex-col min-w-0 glass-panel lg:rounded-3xl overflow-hidden pb-16 sm:pb-0">
+    <main class="flex-1 flex flex-col min-w-0 calendar-grid-shell lg:rounded-3xl overflow-hidden pb-16 sm:pb-0">
 
       <!-- Top Toolbar -->
       <header class="glass-toolbar px-3 sm:px-5 py-2.5 sm:py-3 border-b border-zinc-900/10 dark:border-white/10 flex items-center justify-between gap-2 flex-wrap shrink-0">
@@ -661,7 +747,7 @@
   </div>
 
   <!-- ==================== FULLSCREEN FOCUS MODE OVERLAY ==================== -->
-  <div id="focus-overlay" class="fixed inset-0 z-50 hidden flex-col bg-zinc-950/75 backdrop-blur-2xl text-white overflow-y-auto">
+  <div id="focus-overlay" class="fixed inset-0 z-50 hidden flex-col bg-zinc-950/92 sm:backdrop-blur-[8px] text-white overflow-y-auto">
     <div class="max-w-3xl w-full mx-auto flex-1 flex flex-col justify-between p-5 sm:p-8">
       <!-- Top Bar -->
       <div class="flex items-center justify-between gap-3">
@@ -863,10 +949,10 @@
 
           <div>
             <div class="flex items-center justify-between text-xs mb-1.5">
-              <span class="font-medium text-zinc-700 dark:text-zinc-300">Độ mờ kính (Glass Blur)</span>
-              <span id="bg-val-blur" class="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">20px</span>
+              <span class="font-medium text-zinc-700 dark:text-zinc-300">Độ mờ kính tĩnh (Tối đa 8px)</span>
+              <span id="bg-val-blur" class="font-mono text-[11px] text-zinc-500 dark:text-zinc-400">8px</span>
             </div>
-            <input type="range" id="bg-slider-blur" min="8" max="32" value="20" oninput="updateBgSlider('blur', this.value)" class="w-full noir-slider" />
+            <input type="range" id="bg-slider-blur" min="0" max="8" value="8" oninput="updateBgSlider('blur', this.value)" class="w-full noir-slider" />
           </div>
 
           <div>
@@ -1039,160 +1125,174 @@
   <!-- ==================== TOAST CONTAINER ==================== -->
   <div id="toast-container" class="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 pointer-events-none"></div>
 
-  <!-- ==================== FIREBASE CLOUD SYNC MODULE ==================== -->
-  <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-    import {
-      getAuth,
-      createUserWithEmailAndPassword,
-      signInWithEmailAndPassword,
-      signInAnonymously,
-      signInWithCustomToken,
-      updateProfile,
-      signOut,
-      onAuthStateChanged
-    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import {
-      getFirestore,
-      doc,
-      setDoc,
-      getDoc,
-      onSnapshot
-    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+  <!-- ==================== FIREBASE CLOUD SYNC MODULE (NON-BLOCKING BACKGROUND SYNC) ==================== -->
+  <script>
+    (() => {
+      const DEFAULT_FIREBASE_CONFIG = {
+        apiKey: "AIzaSyAtIhSZTO0A-bfqNoBKHNHrq11CKbGikkk",
+        authDomain: "hseaflow-f2a69.firebaseapp.com",
+        projectId: "hseaflow-f2a69",
+        storageBucket: "hseaflow-f2a69.firebasestorage.app",
+        messagingSenderId: "601471247217",
+        appId: "1:601471247217:web:920f9411fc012114940cd0"
+      };
 
-    const DEFAULT_FIREBASE_CONFIG = {
-      apiKey: "AIzaSyAtIhSZTO0A-bfqNoBKHNHrq11CKbGikkk",
-      authDomain: "hseaflow-f2a69.firebaseapp.com",
-      projectId: "hseaflow-f2a69",
-      storageBucket: "hseaflow-f2a69.firebasestorage.app",
-      messagingSenderId: "601471247217",
-      appId: "1:601471247217:web:920f9411fc012114940cd0"
-    };
+      const CUSTOM_FB_KEY = 'hseaflow_custom_firebase_config_v1';
+      const SESSION_KEY = 'hseaflow_cloud_session_v1';
+      const SYNC_DEBOUNCE_MS = 700;
+      const CLIENT_INSTANCE_ID = `cli_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      const appId = typeof __app_id !== 'undefined' ? __app_id : 'hseaflow-default';
 
-    const CUSTOM_FB_KEY = 'hseaflow_custom_firebase_config_v1';
-    const SESSION_KEY = 'hseaflow_cloud_session_v1';
-    const appId = typeof __app_id !== 'undefined' ? __app_id : 'hseaflow-default';
+      let fbApi = null;
+      let firebaseReady = false;
+      let firebaseInitPromise = null;
+      let auth = null;
+      let db = null;
+      let activeAccount = null; // { uid, email, displayName, mode: 'auth'|'vault' }
+      let unsubscribeSnapshot = null;
+      let isApplyingCloudUpdate = false;
+      let isAuthFlowInProgress = false;
+      let syncDebounceTimer = null;
+      let pendingPayload = null;
+      let lastLocalWriteTs = 0;
 
-    let firebaseReady = false;
-    let auth = null;
-    let db = null;
-    let activeAccount = null; // { uid, email, displayName, mode: 'auth'|'vault' }
-    let unsubscribeSnapshot = null;
-    let isApplyingCloudUpdate = false;
-    let isAuthFlowInProgress = false;
-    let syncDebounceTimer = null;
-    let pendingPayload = null;
-
-    async function sha256Hex(str) {
-      const buf = new TextEncoder().encode(str);
-      const hash = await crypto.subtle.digest('SHA-256', buf);
-      return Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, '0')).join('');
-    }
-
-    function resolveFirebaseConfig() {
+      // Optimistically restore cached account badge from LocalStorage before SDK finishes loading
       try {
-        const customRaw = localStorage.getItem(CUSTOM_FB_KEY);
-        if (customRaw) {
-          const parsed = JSON.parse(customRaw);
-          if (parsed && parsed.apiKey && parsed.projectId) return parsed;
+        const cachedAcc = localStorage.getItem(SESSION_KEY);
+        if (cachedAcc) {
+          const parsedAcc = JSON.parse(cachedAcc);
+          if (parsedAcc && parsedAcc.uid && parsedAcc.email) {
+            activeAccount = parsedAcc;
+          }
         }
       } catch (e) {}
-      if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+
+      async function sha256Hex(str) {
+        const buf = new TextEncoder().encode(str);
+        const hash = await crypto.subtle.digest('SHA-256', buf);
+        return Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, '0')).join('');
+      }
+
+      function resolveFirebaseConfig() {
         try {
-          const cfg = typeof __firebase_config === 'string' ? JSON.parse(__firebase_config) : __firebase_config;
-          if (cfg && cfg.apiKey && cfg.projectId) return cfg;
+          const customRaw = localStorage.getItem(CUSTOM_FB_KEY);
+          if (customRaw) {
+            const parsed = JSON.parse(customRaw);
+            if (parsed && parsed.apiKey && parsed.projectId) return parsed;
+          }
         } catch (e) {}
-      }
-      return DEFAULT_FIREBASE_CONFIG;
-    }
-
-    try {
-      const config = resolveFirebaseConfig();
-      if (config) {
-        const app = initializeApp(config);
-        auth = getAuth(app);
-        db = getFirestore(app);
-        firebaseReady = true;
-      }
-    } catch (err) {
-      console.warn('Cloud sync not configured:', err);
-    }
-
-    async function ensureFirebaseAuthSession(account) {
-      if (!auth) return null;
-      if (account && account.mode === 'auth') {
-        if (!auth.currentUser && typeof auth.authStateReady === 'function') {
-          await auth.authStateReady();
+        if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+          try {
+            const cfg = typeof __firebase_config === 'string' ? JSON.parse(__firebase_config) : __firebase_config;
+            if (cfg && cfg.apiKey && cfg.projectId) return cfg;
+          } catch (e) {}
         }
-        return auth.currentUser;
+        return DEFAULT_FIREBASE_CONFIG;
       }
-      if (auth.currentUser) return auth.currentUser;
-      if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-        const cred = await signInWithCustomToken(auth, __initial_auth_token);
+
+      // Strip Base64 wallpapers so Firestore documents always remain tiny (< few KB)
+      function sanitizeBgForCloud(bg) {
+        if (!bg || typeof bg !== 'object') return null;
+        const rawImg = typeof bg.customImage === 'string' ? bg.customImage.trim() : '';
+        const isHeavyOrBase64 = rawImg.startsWith('data:') || rawImg.length > 1024;
+        const safeUrl = isHeavyOrBase64 ? '' : rawImg;
+        return {
+          styleVersion: bg.styleVersion || 4,
+          mode: bg.mode === 'custom' && safeUrl ? 'custom' : 'preset',
+          presetId: bg.presetId || 'noir-roses',
+          customImage: safeUrl,
+          overlay: typeof bg.overlay === 'number' ? bg.overlay : 68,
+          blur: typeof bg.blur === 'number' ? Math.min(8, Math.max(0, bg.blur)) : 8,
+          customBlur: !!bg.customBlur,
+          opacity: typeof bg.opacity === 'number' ? bg.opacity : 88,
+          noir: !!bg.noir
+        };
+      }
+
+      function buildSafeCloudPayload(payload, account) {
+        const raw = payload || (typeof window.__getCloudPayload === 'function' ? window.__getCloudPayload() : {});
+        const nowTs = Date.now();
+        return {
+          filters: Array.isArray(raw.filters) ? raw.filters : [],
+          events: Array.isArray(raw.events) ? raw.events : [],
+          completedOccurrences: raw.completedOccurrences && typeof raw.completedOccurrences === 'object' ? raw.completedOccurrences : {},
+          theme: raw.theme === 'light' ? 'light' : 'dark',
+          density: raw.density === 'compact' ? 'compact' : 'standard',
+          customPomoMinutes: typeof raw.customPomoMinutes === 'number' ? raw.customPomoMinutes : 25,
+          bgSettings: sanitizeBgForCloud(raw.bgSettings),
+          displayName: account?.displayName || '',
+          writerClientId: CLIENT_INSTANCE_ID,
+          updatedAt: nowTs
+        };
+      }
+
+      function mapAuthError(code) {
+        const map = {
+          'auth/invalid-email': 'Địa chỉ email không hợp lệ.',
+          'auth/user-not-found': 'Không tìm thấy tài khoản với email này.',
+          'auth/wrong-password': 'Mật khẩu không chính xác.',
+          'auth/invalid-credential': 'Email hoặc mật khẩu không chính xác.',
+          'auth/missing-password': 'Vui lòng nhập mật khẩu.',
+          'auth/email-already-in-use': 'Email này đã được đăng ký tài khoản khác.',
+          'auth/weak-password': 'Mật khẩu quá yếu (cần tối thiểu 6 ký tự).',
+          'auth/too-many-requests': 'Thử lại quá nhiều lần. Vui lòng đợi ít phút.',
+          'auth/network-request-failed': 'Lỗi kết nối mạng. Vui lòng kiểm tra Internet và thử lại.',
+          'auth/unauthorized-domain': 'Tên miền hiện tại chưa được cấp phép trong Firebase Authentication.'
+        };
+        return map[code] || 'Không thể xác thực. Vui lòng thử lại.';
+      }
+
+      function getDataDocRef(account) {
+        if (account.mode === 'auth') {
+          return fbApi.doc(db, 'artifacts', appId, 'users', account.uid, 'hseaflow_data', 'state');
+        }
+        return fbApi.doc(db, 'artifacts', appId, 'public', 'data', 'hseaflow_data', account.uid);
+      }
+
+      function getVaultAccountRef(emailHash) {
+        return fbApi.doc(db, 'artifacts', appId, 'public', 'data', 'hseaflow_accounts', emailHash);
+      }
+
+      async function ensureFirebaseAuthSession(account) {
+        if (!auth || !fbApi) return null;
+        if (account && account.mode === 'auth') {
+          if (!auth.currentUser && typeof auth.authStateReady === 'function') {
+            await auth.authStateReady();
+          }
+          return auth.currentUser;
+        }
+        if (auth.currentUser) return auth.currentUser;
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          const cred = await fbApi.signInWithCustomToken(auth, __initial_auth_token);
+          return cred.user;
+        }
+        const cred = await fbApi.signInAnonymously(auth);
         return cred.user;
       }
-      const cred = await signInAnonymously(auth);
-      return cred.user;
-    }
 
-    function getDataDocRef(account) {
-      if (account.mode === 'auth') {
-        return doc(db, 'artifacts', appId, 'users', account.uid, 'hseaflow_data', 'state');
-      }
-      return doc(db, 'artifacts', appId, 'public', 'data', 'hseaflow_data', account.uid);
-    }
+      function attachRealtimeSync(account) {
+        if (!db || !fbApi || !account) return;
+        if (unsubscribeSnapshot) {
+          unsubscribeSnapshot();
+          unsubscribeSnapshot = null;
+        }
 
-    function getVaultAccountRef(emailHash) {
-      return doc(db, 'artifacts', appId, 'public', 'data', 'hseaflow_accounts', emailHash);
-    }
+        const docRef = getDataDocRef(account);
+        unsubscribeSnapshot = fbApi.onSnapshot(docRef, (snap) => {
+          // 1. Ignore local optimistic writes from this device
+          if (snap.metadata.hasPendingWrites) return;
+          if (!snap.exists()) return;
 
-    function buildSafeCloudPayload(payload, account) {
-      const raw = payload || (typeof window.__getCloudPayload === 'function' ? window.__getCloudPayload() : {});
-      const safePayload = {
-        filters: Array.isArray(raw.filters) ? raw.filters : [],
-        events: Array.isArray(raw.events) ? raw.events : [],
-        completedOccurrences: raw.completedOccurrences && typeof raw.completedOccurrences === 'object' ? raw.completedOccurrences : {},
-        theme: raw.theme === 'light' ? 'light' : 'dark',
-        density: raw.density === 'compact' ? 'compact' : 'standard',
-        customPomoMinutes: typeof raw.customPomoMinutes === 'number' ? raw.customPomoMinutes : 25,
-        bgSettings: raw.bgSettings && typeof raw.bgSettings === 'object' ? { ...raw.bgSettings } : null,
-        displayName: account?.displayName || '',
-        updatedAt: Date.now()
-      };
-      if (safePayload.bgSettings?.customImage && safePayload.bgSettings.customImage.length > 400000) {
-        safePayload.bgSettings = { ...safePayload.bgSettings, mode: 'preset', customImage: '' };
-      }
-      return safePayload;
-    }
-
-    function mapAuthError(code) {
-      const map = {
-        'auth/invalid-email': 'Địa chỉ email không hợp lệ.',
-        'auth/user-not-found': 'Không tìm thấy tài khoản với email này.',
-        'auth/wrong-password': 'Mật khẩu không chính xác.',
-        'auth/invalid-credential': 'Email hoặc mật khẩu không chính xác.',
-        'auth/missing-password': 'Vui lòng nhập mật khẩu.',
-        'auth/email-already-in-use': 'Email này đã được đăng ký tài khoản khác.',
-        'auth/weak-password': 'Mật khẩu quá yếu (cần tối thiểu 6 ký tự).',
-        'auth/too-many-requests': 'Thử lại quá nhiều lần. Vui lòng đợi ít phút.',
-        'auth/network-request-failed': 'Lỗi kết nối mạng. Vui lòng kiểm tra Internet và thử lại.',
-        'auth/unauthorized-domain': 'Tên miền hiện tại chưa được cấp phép trong Firebase Authentication.'
-      };
-      return map[code] || 'Không thể xác thực. Vui lòng thử lại.';
-    }
-
-    function attachRealtimeSync(account) {
-      if (!db || !account) return;
-      if (unsubscribeSnapshot) {
-        unsubscribeSnapshot();
-        unsubscribeSnapshot = null;
-      }
-
-      const docRef = getDataDocRef(account);
-      unsubscribeSnapshot = onSnapshot(docRef, (snap) => {
-        if (snap.metadata.hasPendingWrites) return;
-        if (snap.exists()) {
           const data = snap.data();
+          // 2. Ignore server-ack echo originating from this tab's own recent write
+          if (
+            data.writerClientId === CLIENT_INSTANCE_ID &&
+            typeof data.updatedAt === 'number' &&
+            data.updatedAt <= lastLocalWriteTs
+          ) {
+            return;
+          }
+
           if (data.displayName && account.displayName !== data.displayName && account.displayName === account.email?.split('@')[0]) {
             account.displayName = data.displayName;
             localStorage.setItem(SESSION_KEY, JSON.stringify(account));
@@ -1200,6 +1300,7 @@
               window.__onCloudAuthChange(account);
             }
           }
+
           isApplyingCloudUpdate = true;
           try {
             if (typeof window.__applyCloudState === 'function') {
@@ -1208,231 +1309,297 @@
           } finally {
             isApplyingCloudUpdate = false;
           }
-        }
-      }, (err) => {
-        console.error('Firestore onSnapshot error:', err);
-      });
-    }
+        }, (err) => {
+          console.error('Firestore onSnapshot error:', err);
+        });
+      }
 
-    function setActiveAccount(account) {
-      activeAccount = account;
-      if (account) {
-        localStorage.setItem(SESSION_KEY, JSON.stringify(account));
-        attachRealtimeSync(account);
-      } else {
-        localStorage.removeItem(SESSION_KEY);
-        if (unsubscribeSnapshot) {
-          unsubscribeSnapshot();
-          unsubscribeSnapshot = null;
+      function setActiveAccount(account, attachListener = true) {
+        activeAccount = account;
+        if (account) {
+          localStorage.setItem(SESSION_KEY, JSON.stringify(account));
+          if (attachListener && firebaseReady) attachRealtimeSync(account);
+        } else {
+          localStorage.removeItem(SESSION_KEY);
+          if (unsubscribeSnapshot) {
+            unsubscribeSnapshot();
+            unsubscribeSnapshot = null;
+          }
+        }
+        if (typeof window.__onCloudAuthChange === 'function') {
+          window.__onCloudAuthChange(account);
         }
       }
-      if (typeof window.__onCloudAuthChange === 'function') {
-        window.__onCloudAuthChange(account);
-      }
-    }
 
-    async function writeCloudDocNow(payload) {
-      if (!firebaseReady || !db || !activeAccount) return;
-      const sessionUser = await ensureFirebaseAuthSession(activeAccount);
-      if (activeAccount.mode === 'auth' && (!sessionUser || sessionUser.uid !== activeAccount.uid)) {
-        throw new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
-      }
-      const safePayload = buildSafeCloudPayload(payload, activeAccount);
-      await setDoc(getDataDocRef(activeAccount), safePayload);
-    }
-
-    // Flush any pending debounced cloud save when switching tabs/closing mobile browser
-    window.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden' && syncDebounceTimer && pendingPayload && activeAccount) {
-        clearTimeout(syncDebounceTimer);
-        syncDebounceTimer = null;
-        const toFlush = pendingPayload;
-        pendingPayload = null;
-        writeCloudDocNow(toFlush).catch((err) => console.error('Lỗi đồng bộ khi ẩn trang:', err));
-      }
-    });
-
-    // Restore persisted session on boot
-    if (firebaseReady && auth) {
-      onAuthStateChanged(auth, async (fbUser) => {
-        if (isAuthFlowInProgress) return;
-        if (fbUser && fbUser.email) {
-          if (!activeAccount || activeAccount.uid !== fbUser.uid) {
-            setActiveAccount({
-              uid: fbUser.uid,
-              email: fbUser.email,
-              displayName: fbUser.displayName || fbUser.email.split('@')[0],
-              mode: 'auth'
-            });
-          }
-        } else if (activeAccount && activeAccount.mode === 'auth') {
-          setActiveAccount(null);
+      async function writeCloudDocNow(payload) {
+        await ensureFirebaseLoaded();
+        if (!firebaseReady || !db || !fbApi || !activeAccount) return;
+        const sessionUser = await ensureFirebaseAuthSession(activeAccount);
+        if (activeAccount.mode === 'auth' && (!sessionUser || sessionUser.uid !== activeAccount.uid)) {
+          throw new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
         }
-      });
+        const safePayload = buildSafeCloudPayload(payload, activeAccount);
+        lastLocalWriteTs = safePayload.updatedAt;
+        await fbApi.setDoc(getDataDocRef(activeAccount), safePayload);
+      }
 
-      (async () => {
-        try {
-          const saved = localStorage.getItem(SESSION_KEY);
-          if (saved) {
-            const parsed = JSON.parse(saved);
-            if (parsed && parsed.mode === 'vault' && parsed.uid) {
-              await ensureFirebaseAuthSession(parsed);
-              setActiveAccount(parsed);
-            }
-          }
-        } catch (e) {}
-      })();
-    }
+      async function ensureFirebaseLoaded() {
+        if (firebaseReady) return true;
+        if (firebaseInitPromise) return firebaseInitPromise;
 
-    window.HseaCloud = {
-      isAvailable: () => firebaseReady,
-      getUser: () => activeAccount,
-      async login(email, password) {
-        if (!firebaseReady || !auth) throw new Error('Chưa cấu hình đám mây. Hãy dán Firebase Config ở tab Cấu hình Cloud.');
-        const normalizedEmail = email.trim().toLowerCase();
-        isAuthFlowInProgress = true;
-
-        try {
-          // 1. Native Firebase Email/Password Auth
-          const cred = await signInWithEmailAndPassword(auth, normalizedEmail, password);
-          const acc = {
-            uid: cred.user.uid,
-            email: cred.user.email,
-            displayName: cred.user.displayName || normalizedEmail.split('@')[0],
-            mode: 'auth'
-          };
-          const docRef = getDataDocRef(acc);
-          const snap = await getDoc(docRef);
-          if (snap.exists()) {
-            const cloudData = snap.data();
-            if (!cred.user.displayName && cloudData.displayName) {
-              acc.displayName = cloudData.displayName;
-            }
-            isApplyingCloudUpdate = true;
-            try {
-              if (typeof window.__applyCloudState === 'function') {
-                window.__applyCloudState(cloudData);
-              }
-            } finally {
-              isApplyingCloudUpdate = false;
-            }
-          } else if (typeof window.__getCloudPayload === 'function') {
-            await setDoc(docRef, buildSafeCloudPayload(window.__getCloudPayload(), acc));
-          }
-          setActiveAccount(acc);
-          return acc;
-        } catch (err) {
-          // 2. Fallback to Firestore SHA-256 Vault only if Email/Password provider is disabled
-          if (err.code === 'auth/operation-not-allowed' || err.code === 'auth/configuration-not-found' || err.code === 'auth/admin-restricted-operation') {
-            await ensureFirebaseAuthSession({ mode: 'vault' });
-            const emailHash = await sha256Hex(normalizedEmail);
-            const passHash = await sha256Hex(`${normalizedEmail}::${password}`);
-            const accSnap = await getDoc(getVaultAccountRef(emailHash));
-            if (!accSnap.exists()) throw new Error('Không tìm thấy tài khoản với email này.');
-            const accData = accSnap.data();
-            if (accData.passHash !== passHash) throw new Error('Mật khẩu không chính xác.');
-            const acc = {
-              uid: emailHash,
-              email: normalizedEmail,
-              displayName: accData.displayName || normalizedEmail.split('@')[0],
-              mode: 'vault'
-            };
-            setActiveAccount(acc);
-            return acc;
-          }
-          throw new Error(mapAuthError(err.code));
-        } finally {
-          isAuthFlowInProgress = false;
-        }
-      },
-      async register(email, password, displayName) {
-        if (!firebaseReady || !auth) throw new Error('Chưa cấu hình đám mây. Hãy dán Firebase Config ở tab Cấu hình Cloud.');
-        const normalizedEmail = email.trim().toLowerCase();
-        const cleanName = (displayName || '').trim() || normalizedEmail.split('@')[0];
-        isAuthFlowInProgress = true;
-
-        try {
-          // 1. Native Firebase Email/Password Auth
-          const cred = await createUserWithEmailAndPassword(auth, normalizedEmail, password);
+        firebaseInitPromise = (async () => {
           try {
-            await updateProfile(cred.user, { displayName: cleanName });
-          } catch (e) {}
-          const acc = { uid: cred.user.uid, email: cred.user.email, displayName: cleanName, mode: 'auth' };
-          if (typeof window.__getCloudPayload === 'function') {
-            await setDoc(getDataDocRef(acc), buildSafeCloudPayload(window.__getCloudPayload(), acc));
-          }
-          setActiveAccount(acc);
-          return acc;
-        } catch (err) {
-          // 2. Fallback to Firestore SHA-256 Vault only if Email/Password provider is disabled
-          if (err.code === 'auth/operation-not-allowed' || err.code === 'auth/configuration-not-found' || err.code === 'auth/admin-restricted-operation') {
-            await ensureFirebaseAuthSession({ mode: 'vault' });
-            const emailHash = await sha256Hex(normalizedEmail);
-            const accRef = getVaultAccountRef(emailHash);
-            const existing = await getDoc(accRef);
-            if (existing.exists()) throw new Error('Email này đã được đăng ký tài khoản khác.');
-            const passHash = await sha256Hex(`${normalizedEmail}::${password}`);
-            await setDoc(accRef, {
-              email: normalizedEmail,
-              displayName: cleanName,
-              passHash,
-              createdAt: Date.now()
-            });
-            const acc = { uid: emailHash, email: normalizedEmail, displayName: cleanName, mode: 'vault' };
-            if (typeof window.__getCloudPayload === 'function') {
-              await setDoc(getDataDocRef(acc), buildSafeCloudPayload(window.__getCloudPayload(), acc));
+            const config = resolveFirebaseConfig();
+            if (!config) return false;
+
+            const [appMod, authMod, fsMod] = await Promise.all([
+              import("https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js"),
+              import("https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js"),
+              import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js")
+            ]);
+
+            fbApi = {
+              initializeApp: appMod.initializeApp,
+              getAuth: authMod.getAuth,
+              createUserWithEmailAndPassword: authMod.createUserWithEmailAndPassword,
+              signInWithEmailAndPassword: authMod.signInWithEmailAndPassword,
+              signInAnonymously: authMod.signInAnonymously,
+              signInWithCustomToken: authMod.signInWithCustomToken,
+              updateProfile: authMod.updateProfile,
+              signOut: authMod.signOut,
+              onAuthStateChanged: authMod.onAuthStateChanged,
+              getFirestore: fsMod.getFirestore,
+              doc: fsMod.doc,
+              setDoc: fsMod.setDoc,
+              getDoc: fsMod.getDoc,
+              onSnapshot: fsMod.onSnapshot
+            };
+
+            const app = appMod.initializeApp(config);
+            auth = authMod.getAuth(app);
+
+            // Enable offline IndexedDB persistent cache (multi-tab compatible) if supported
+            if (typeof fsMod.initializeFirestore === 'function' && typeof fsMod.persistentLocalCache === 'function') {
+              try {
+                const cacheConfig = typeof fsMod.persistentMultipleTabManager === 'function'
+                  ? { localCache: fsMod.persistentLocalCache({ tabManager: fsMod.persistentMultipleTabManager() }) }
+                  : { localCache: fsMod.persistentLocalCache() };
+                db = fsMod.initializeFirestore(app, cacheConfig);
+              } catch (cacheErr) {
+                db = fsMod.getFirestore(app);
+              }
+            } else {
+              db = fsMod.getFirestore(app);
             }
-            setActiveAccount(acc);
-            return acc;
+
+            firebaseReady = true;
+
+            authMod.onAuthStateChanged(auth, async (fbUser) => {
+              if (isAuthFlowInProgress) return;
+              if (fbUser && fbUser.email) {
+                const acc = {
+                  uid: fbUser.uid,
+                  email: fbUser.email,
+                  displayName: fbUser.displayName || activeAccount?.displayName || fbUser.email.split('@')[0],
+                  mode: 'auth'
+                };
+                if (!activeAccount || activeAccount.uid !== fbUser.uid || !unsubscribeSnapshot) {
+                  setActiveAccount(acc, true);
+                }
+              } else if (activeAccount && activeAccount.mode === 'auth') {
+                setActiveAccount(null, false);
+              }
+            });
+
+            if (activeAccount && activeAccount.mode === 'vault' && activeAccount.uid) {
+              try {
+                await ensureFirebaseAuthSession(activeAccount);
+                setActiveAccount(activeAccount, true);
+              } catch (e) {}
+            }
+
+            return true;
+          } catch (err) {
+            console.warn('Cloud sync background init warning:', err);
+            firebaseInitPromise = null;
+            return false;
           }
-          throw new Error(mapAuthError(err.code));
-        } finally {
-          isAuthFlowInProgress = false;
-        }
-      },
-      async logout() {
-        if (syncDebounceTimer) {
+        })();
+
+        return firebaseInitPromise;
+      }
+
+      // Flush pending debounced save immediately when user hides/closes tab
+      const flushPendingCloudSync = () => {
+        if (syncDebounceTimer && pendingPayload && activeAccount) {
           clearTimeout(syncDebounceTimer);
           syncDebounceTimer = null;
+          const toFlush = pendingPayload;
+          pendingPayload = null;
+          writeCloudDocNow(toFlush).catch((err) => console.error('Lỗi đồng bộ khi đóng/ẩn trang:', err));
         }
-        pendingPayload = null;
-        setActiveAccount(null);
-        if (firebaseReady && auth && auth.currentUser && !auth.currentUser.isAnonymous) {
-          await signOut(auth);
-        }
-      },
-      async pushState(payload, options = {}) {
-        if (!firebaseReady || !db || !activeAccount || isApplyingCloudUpdate) return;
-        if (options.immediate) {
+      };
+      window.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') flushPendingCloudSync();
+      });
+      window.addEventListener('pagehide', flushPendingCloudSync);
+
+      window.HseaCloud = {
+        isAvailable: () => Boolean(resolveFirebaseConfig()),
+        getUser: () => activeAccount,
+        initBackground: () => ensureFirebaseLoaded(),
+        async login(email, password) {
+          await ensureFirebaseLoaded();
+          if (!firebaseReady || !auth || !fbApi) throw new Error('Không thể kết nối máy chủ đám mây. Kiểm tra mạng và thử lại.');
+          const normalizedEmail = email.trim().toLowerCase();
+          isAuthFlowInProgress = true;
+
+          try {
+            const cred = await fbApi.signInWithEmailAndPassword(auth, normalizedEmail, password);
+            const acc = {
+              uid: cred.user.uid,
+              email: cred.user.email,
+              displayName: cred.user.displayName || normalizedEmail.split('@')[0],
+              mode: 'auth'
+            };
+            const docRef = getDataDocRef(acc);
+            const snap = await fbApi.getDoc(docRef);
+            if (snap.exists()) {
+              const cloudData = snap.data();
+              if (!cred.user.displayName && cloudData.displayName) {
+                acc.displayName = cloudData.displayName;
+              }
+              isApplyingCloudUpdate = true;
+              try {
+                if (typeof window.__applyCloudState === 'function') {
+                  window.__applyCloudState(cloudData, { forceRender: true });
+                }
+              } finally {
+                isApplyingCloudUpdate = false;
+              }
+            } else if (typeof window.__getCloudPayload === 'function') {
+              const seedPayload = buildSafeCloudPayload(window.__getCloudPayload(), acc);
+              lastLocalWriteTs = seedPayload.updatedAt;
+              await fbApi.setDoc(docRef, seedPayload);
+            }
+            setActiveAccount(acc, true);
+            return acc;
+          } catch (err) {
+            if (err.code === 'auth/operation-not-allowed' || err.code === 'auth/configuration-not-found' || err.code === 'auth/admin-restricted-operation') {
+              await ensureFirebaseAuthSession({ mode: 'vault' });
+              const emailHash = await sha256Hex(normalizedEmail);
+              const passHash = await sha256Hex(`${normalizedEmail}::${password}`);
+              const accSnap = await fbApi.getDoc(getVaultAccountRef(emailHash));
+              if (!accSnap.exists()) throw new Error('Không tìm thấy tài khoản với email này.');
+              const accData = accSnap.data();
+              if (accData.passHash !== passHash) throw new Error('Mật khẩu không chính xác.');
+              const acc = {
+                uid: emailHash,
+                email: normalizedEmail,
+                displayName: accData.displayName || normalizedEmail.split('@')[0],
+                mode: 'vault'
+              };
+              setActiveAccount(acc, true);
+              return acc;
+            }
+            throw new Error(mapAuthError(err.code));
+          } finally {
+            isAuthFlowInProgress = false;
+          }
+        },
+        async register(email, password, displayName) {
+          await ensureFirebaseLoaded();
+          if (!firebaseReady || !auth || !fbApi) throw new Error('Không thể kết nối máy chủ đám mây. Kiểm tra mạng và thử lại.');
+          const normalizedEmail = email.trim().toLowerCase();
+          const cleanName = (displayName || '').trim() || normalizedEmail.split('@')[0];
+          isAuthFlowInProgress = true;
+
+          try {
+            const cred = await fbApi.createUserWithEmailAndPassword(auth, normalizedEmail, password);
+            try {
+              await fbApi.updateProfile(cred.user, { displayName: cleanName });
+            } catch (e) {}
+            const acc = { uid: cred.user.uid, email: cred.user.email, displayName: cleanName, mode: 'auth' };
+            if (typeof window.__getCloudPayload === 'function') {
+              const seedPayload = buildSafeCloudPayload(window.__getCloudPayload(), acc);
+              lastLocalWriteTs = seedPayload.updatedAt;
+              await fbApi.setDoc(getDataDocRef(acc), seedPayload);
+            }
+            setActiveAccount(acc, true);
+            return acc;
+          } catch (err) {
+            if (err.code === 'auth/operation-not-allowed' || err.code === 'auth/configuration-not-found' || err.code === 'auth/admin-restricted-operation') {
+              await ensureFirebaseAuthSession({ mode: 'vault' });
+              const emailHash = await sha256Hex(normalizedEmail);
+              const accRef = getVaultAccountRef(emailHash);
+              const existing = await fbApi.getDoc(accRef);
+              if (existing.exists()) throw new Error('Email này đã được đăng ký tài khoản khác.');
+              const passHash = await sha256Hex(`${normalizedEmail}::${password}`);
+              await fbApi.setDoc(accRef, {
+                email: normalizedEmail,
+                displayName: cleanName,
+                passHash,
+                createdAt: Date.now()
+              });
+              const acc = { uid: emailHash, email: normalizedEmail, displayName: cleanName, mode: 'vault' };
+              if (typeof window.__getCloudPayload === 'function') {
+                const seedPayload = buildSafeCloudPayload(window.__getCloudPayload(), acc);
+                lastLocalWriteTs = seedPayload.updatedAt;
+                await fbApi.setDoc(getDataDocRef(acc), seedPayload);
+              }
+              setActiveAccount(acc, true);
+              return acc;
+            }
+            throw new Error(mapAuthError(err.code));
+          } finally {
+            isAuthFlowInProgress = false;
+          }
+        },
+        async logout() {
           if (syncDebounceTimer) {
             clearTimeout(syncDebounceTimer);
             syncDebounceTimer = null;
           }
           pendingPayload = null;
-          try {
-            await writeCloudDocNow(payload);
-          } catch (err) {
-            console.error('Lỗi đồng bộ lên đám mây:', err);
-            if (options.throwOnError) throw err;
+          setActiveAccount(null, false);
+          if (firebaseReady && auth && fbApi && auth.currentUser && !auth.currentUser.isAnonymous) {
+            await fbApi.signOut(auth);
           }
-          return;
-        }
-
-        pendingPayload = payload;
-        if (syncDebounceTimer) clearTimeout(syncDebounceTimer);
-        syncDebounceTimer = setTimeout(async () => {
-          syncDebounceTimer = null;
-          const latest = pendingPayload;
-          pendingPayload = null;
+        },
+        async pushState(payload, options = {}) {
           if (!activeAccount || isApplyingCloudUpdate) return;
-          try {
-            await writeCloudDocNow(latest);
-          } catch (err) {
-            console.error('Lỗi đồng bộ lên đám mây:', err);
+          if (options.immediate) {
+            if (syncDebounceTimer) {
+              clearTimeout(syncDebounceTimer);
+              syncDebounceTimer = null;
+            }
+            pendingPayload = null;
+            try {
+              await writeCloudDocNow(payload);
+            } catch (err) {
+              console.error('Lỗi đồng bộ lên đám mây:', err);
+              if (options.throwOnError) throw err;
+            }
+            return;
           }
-        }, 300);
-      }
-    };
+
+          // 700ms debounce to coalesce rapid edits, checkboxes & drag-drop actions
+          pendingPayload = payload;
+          if (syncDebounceTimer) clearTimeout(syncDebounceTimer);
+          syncDebounceTimer = setTimeout(async () => {
+            syncDebounceTimer = null;
+            const latest = pendingPayload;
+            pendingPayload = null;
+            if (!activeAccount || isApplyingCloudUpdate) return;
+            try {
+              await writeCloudDocNow(latest);
+            } catch (err) {
+              console.error('Lỗi đồng bộ lên đám mây:', err);
+            }
+          }, SYNC_DEBOUNCE_MS);
+        }
+      };
+    })();
   </script>
 
   <!-- ==================== MAIN APPLICATION SCRIPT ==================== -->
@@ -1541,14 +1708,19 @@
       }
     ];
 
+    function getDefaultGlassBlur() {
+      return window.innerWidth < 768 ? 0 : 8;
+    }
+
     const DEFAULT_BG_SETTINGS = {
-      styleVersion: 2,
+      styleVersion: 4,
       mode: 'preset',
       presetId: 'noir-roses',
       customImage: '',
       overlay: 68,
-      blur: 20,
-      opacity: 84,
+      blur: getDefaultGlassBlur(),
+      customBlur: false,
+      opacity: 88,
       noir: true
     };
 
@@ -1733,6 +1905,39 @@
     /* =========================================================================
        3. CLOUD SYNC BRIDGE & AUTH MODAL
        ========================================================================= */
+    function getCloudSyncBgPayload(bg) {
+      const rawImg = typeof bg?.customImage === 'string' ? bg.customImage.trim() : '';
+      const isBase64OrHeavy = rawImg.startsWith('data:') || rawImg.length > 1024;
+      const safeUrl = isBase64OrHeavy ? '' : rawImg;
+      return {
+        styleVersion: 4,
+        mode: bg?.mode === 'custom' && safeUrl ? 'custom' : 'preset',
+        presetId: bg?.presetId || 'noir-roses',
+        customImage: safeUrl,
+        overlay: typeof bg?.overlay === 'number' ? bg.overlay : 68,
+        blur: typeof bg?.blur === 'number' ? Math.min(8, Math.max(0, bg.blur)) : getDefaultGlassBlur(),
+        customBlur: !!bg?.customBlur,
+        opacity: typeof bg?.opacity === 'number' ? bg.opacity : 88,
+        noir: !!bg?.noir
+      };
+    }
+
+    function computeStateSignature(payload) {
+      try {
+        return JSON.stringify({
+          f: payload.filters,
+          e: payload.events,
+          c: payload.completedOccurrences,
+          t: payload.theme,
+          d: payload.density,
+          p: payload.customPomoMinutes,
+          b: getCloudSyncBgPayload(payload.bgSettings)
+        });
+      } catch (e) {
+        return '';
+      }
+    }
+
     window.__getCloudPayload = () => ({
       filters: state.filters,
       events: state.events,
@@ -1740,36 +1945,86 @@
       theme: state.theme,
       density: state.density,
       customPomoMinutes: state.customPomoMinutes,
-      bgSettings: bgSettings
+      bgSettings: getCloudSyncBgPayload(bgSettings)
     });
 
-    window.__applyCloudState = (data) => {
+    window.__applyCloudState = (data, opts = {}) => {
       if (!data) return;
-      if (Array.isArray(data.filters) && data.filters.length) state.filters = data.filters;
-      if (Array.isArray(data.events)) state.events = data.events;
-      if (data.completedOccurrences && typeof data.completedOccurrences === 'object') {
-        state.completedOccurrences = data.completedOccurrences;
+
+      const nextFilters = Array.isArray(data.filters) && data.filters.length ? data.filters : state.filters;
+      const nextEvents = Array.isArray(data.events) ? data.events : state.events;
+      const nextCompleted = data.completedOccurrences && typeof data.completedOccurrences === 'object'
+        ? data.completedOccurrences
+        : state.completedOccurrences;
+      const nextTheme = (data.theme === 'dark' || data.theme === 'light') ? data.theme : state.theme;
+      const nextDensity = (data.density === 'compact' || data.density === 'standard') ? data.density : state.density;
+      const nextPomo = (typeof data.customPomoMinutes === 'number' && data.customPomoMinutes >= 1)
+        ? data.customPomoMinutes
+        : state.customPomoMinutes;
+
+      let nextBg = bgSettings;
+      if (data.bgSettings && typeof data.bgSettings === 'object') {
+        const hasLocalBase64 = bgSettings.mode === 'custom' && typeof bgSettings.customImage === 'string' && bgSettings.customImage.startsWith('data:');
+        const incomingHasUrl = data.bgSettings.mode === 'custom' && data.bgSettings.customImage && !data.bgSettings.customImage.startsWith('data:');
+        nextBg = {
+          ...DEFAULT_BG_SETTINGS,
+          ...data.bgSettings,
+          // Keep device-local uploaded Base64 wallpaper in LocalStorage while syncing sliders/preset
+          mode: incomingHasUrl ? 'custom' : (hasLocalBase64 && data.bgSettings.presetId === bgSettings.presetId ? 'custom' : 'preset'),
+          customImage: incomingHasUrl ? data.bgSettings.customImage : (hasLocalBase64 && data.bgSettings.presetId === bgSettings.presetId ? bgSettings.customImage : '')
+        };
       }
-      if (data.theme === 'dark' || data.theme === 'light') {
-        state.theme = data.theme;
+
+      // Skip redundant re-render if cloud state is already identical to rendered LocalStorage state
+      if (!opts.forceRender) {
+        const curSig = computeStateSignature({
+          filters: state.filters,
+          events: state.events,
+          completedOccurrences: state.completedOccurrences,
+          theme: state.theme,
+          density: state.density,
+          customPomoMinutes: state.customPomoMinutes,
+          bgSettings: bgSettings
+        });
+        const nextSig = computeStateSignature({
+          filters: nextFilters,
+          events: nextEvents,
+          completedOccurrences: nextCompleted,
+          theme: nextTheme,
+          density: nextDensity,
+          customPomoMinutes: nextPomo,
+          bgSettings: nextBg
+        });
+        if (curSig && curSig === nextSig) return;
+      }
+
+      state.filters = nextFilters;
+      state.events = nextEvents;
+      state.completedOccurrences = nextCompleted;
+
+      if (state.theme !== nextTheme) {
+        state.theme = nextTheme;
         applyTheme();
       }
-      if (data.density === 'compact' || data.density === 'standard') state.density = data.density;
-      if (typeof data.customPomoMinutes === 'number' && data.customPomoMinutes >= 1) {
-        state.customPomoMinutes = data.customPomoMinutes;
+      state.density = nextDensity;
+
+      if (state.customPomoMinutes !== nextPomo) {
+        state.customPomoMinutes = nextPomo;
         if (!pomoRunning) {
           pomoTotalSecs = state.customPomoMinutes * 60;
           pomoRemainingSecs = pomoTotalSecs;
           renderPomodoro();
         }
       }
+
       if (data.bgSettings && typeof data.bgSettings === 'object') {
-        bgSettings = { ...DEFAULT_BG_SETTINGS, ...data.bgSettings };
+        bgSettings = nextBg;
         applyBackgroundSettings();
         try {
           localStorage.setItem(BG_STORAGE_KEY, JSON.stringify(bgSettings));
         } catch (e) {}
       }
+
       saveStateLocalOnly();
       renderAll();
     };
@@ -1953,17 +2208,21 @@
         if (raw) {
           const parsed = JSON.parse(raw);
           bgSettings = { ...DEFAULT_BG_SETTINGS, ...parsed };
-          // Auto-migrate older bright/glaring settings while keeping user's wallpaper
-          if (parsed.styleVersion !== 2) {
-            bgSettings.styleVersion = 2;
-            bgSettings.overlay = DEFAULT_BG_SETTINGS.overlay;
-            bgSettings.blur = DEFAULT_BG_SETTINGS.blur;
-            bgSettings.opacity = DEFAULT_BG_SETTINGS.opacity;
+          // Auto-migrate older heavy blur settings to <=8px desktop / 0px mobile for 60-120fps scrolling
+          if (parsed.styleVersion !== 4) {
+            bgSettings.styleVersion = 4;
+            if (!parsed.customBlur || parsed.blur > 8) {
+              bgSettings.blur = getDefaultGlassBlur();
+              bgSettings.customBlur = false;
+            }
+            if (!parsed.opacity || parsed.opacity < 84) {
+              bgSettings.opacity = DEFAULT_BG_SETTINGS.opacity;
+            }
             localStorage.setItem(BG_STORAGE_KEY, JSON.stringify(bgSettings));
           }
         }
       } catch (e) {
-        bgSettings = { ...DEFAULT_BG_SETTINGS };
+        bgSettings = { ...DEFAULT_BG_SETTINGS, blur: getDefaultGlassBlur() };
       }
       applyBackgroundSettings();
     }
@@ -1982,7 +2241,13 @@
       const root = document.documentElement;
 
       root.style.setProperty('--bg-dim', (bgSettings.overlay / 100).toFixed(2));
-      root.style.setProperty('--glass-blur', `${bgSettings.blur}px`);
+      if (window.innerWidth < 768) {
+        root.style.setProperty('--glass-blur', '0px');
+      } else if (bgSettings.customBlur) {
+        root.style.setProperty('--glass-blur', `${Math.min(8, Math.max(0, bgSettings.blur))}px`);
+      } else {
+        root.style.removeProperty('--glass-blur');
+      }
       root.style.setProperty('--panel-alpha', (bgSettings.opacity / 100).toFixed(2));
 
       layer.classList.toggle('noir-grayscale', !!bgSettings.noir);
@@ -2002,11 +2267,12 @@
     }
 
     function openBgModal() {
+      const effectiveBlur = bgSettings.customBlur ? bgSettings.blur : getDefaultGlassBlur();
       renderBgPresets();
       document.getElementById('bg-slider-overlay').value = bgSettings.overlay;
       document.getElementById('bg-val-overlay').textContent = `${bgSettings.overlay}%`;
-      document.getElementById('bg-slider-blur').value = bgSettings.blur;
-      document.getElementById('bg-val-blur').textContent = `${bgSettings.blur}px`;
+      document.getElementById('bg-slider-blur').value = effectiveBlur;
+      document.getElementById('bg-val-blur').textContent = `${effectiveBlur}px`;
       document.getElementById('bg-slider-opacity').value = bgSettings.opacity;
       document.getElementById('bg-val-opacity').textContent = `${bgSettings.opacity}%`;
       document.getElementById('bg-toggle-noir').checked = !!bgSettings.noir;
@@ -2049,7 +2315,12 @@
       const num = Number(value);
       bgSettings[field] = num;
       if (field === 'overlay') document.getElementById('bg-val-overlay').textContent = `${num}%`;
-      if (field === 'blur') document.getElementById('bg-val-blur').textContent = `${num}px`;
+      if (field === 'blur') {
+        const clampedBlur = Math.min(8, Math.max(0, num));
+        bgSettings.blur = clampedBlur;
+        bgSettings.customBlur = true;
+        document.getElementById('bg-val-blur').textContent = `${clampedBlur}px`;
+      }
       if (field === 'opacity') document.getElementById('bg-val-opacity').textContent = `${num}%`;
       applyBackgroundSettings();
       saveBgSettings();
@@ -2107,7 +2378,7 @@
     }
 
     function resetBgDefault() {
-      bgSettings = { ...DEFAULT_BG_SETTINGS };
+      bgSettings = { ...DEFAULT_BG_SETTINGS, blur: getDefaultGlassBlur(), customBlur: false };
       applyBackgroundSettings();
       saveBgSettings();
       openBgModal();
@@ -2546,6 +2817,8 @@
     }
 
     function renderCalendar() {
+      clearSlotHoverGhost();
+      clearSlotSelectPreview();
       renderToolbarAndTabs();
       renderTimeAxis();
 
@@ -2611,7 +2884,7 @@
 
           return `
             <div
-              class="event-card absolute rounded-xl px-2 py-1.5 overflow-hidden cursor-pointer hover:z-20 bg-white/90 dark:bg-[#0f121a]/90 border ${isConflict ? 'ring-1 ring-rose-500 border-rose-500/60' : 'border-zinc-900/10 dark:border-white/12 hover:border-zinc-900/25 dark:hover:border-white/25'} ${isDone ? 'opacity-55' : ''}"
+              class="event-card absolute rounded-xl px-2 py-1.5 overflow-hidden cursor-pointer hover:z-20 border ${isConflict ? 'ring-1 ring-rose-500 border-rose-500/60' : 'border-zinc-900/10 dark:border-white/12 hover:border-zinc-900/25 dark:hover:border-white/25'} ${isDone ? 'opacity-55' : ''}"
               data-id="${ev.id}"
               data-date="${dStr}"
               style="top:${topPx}px; height:${heightPx}px; left:calc(${leftPct}% + 3px); width:calc(${widthPct}% - 6px); border-left: 3px solid ${accentColor}; box-shadow: inset 3px 0 12px -4px ${accentColor}55, 0 8px 20px -10px rgba(0,0,0,0.45);"
@@ -2636,7 +2909,7 @@
                     onpointerdown="event.stopPropagation()"
                     onclick="event.stopPropagation(); toggleEventComplete('${ev.id}', '${dStr}')"
                     title="${isDone ? 'Bỏ đánh dấu hoàn thành' : 'Đánh dấu đã hoàn thành'}"
-                    class="w-5 h-5 rounded-full border flex items-center justify-center transition ${isDone ? 'bg-emerald-500 border-emerald-400 text-white shadow-[0_0_8px_rgba(16,185,129,0.5)]' : 'border-zinc-400/50 dark:border-white/25 hover:border-emerald-400 bg-zinc-900/5 dark:bg-white/5 text-transparent hover:text-emerald-400/60'}"
+                    class="w-5 h-5 rounded-full border flex items-center justify-center transition-colors ${isDone ? 'bg-emerald-500 border-emerald-400 text-white shadow-[0_0_8px_rgba(16,185,129,0.5)]' : 'border-zinc-400/50 dark:border-white/25 hover:border-emerald-400 bg-zinc-900/5 dark:bg-white/5 text-transparent hover:text-emerald-400/60'}"
                   >
                     <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.8" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"/></svg>
                   </button>
@@ -2653,7 +2926,7 @@
               ${!compactCard && totalChk > 0 && heightPx >= 72 ? `
                 <div class="mt-1.5 flex items-center gap-1.5">
                   <div class="flex-1 h-1 rounded-full bg-zinc-900/10 dark:bg-white/10 overflow-hidden">
-                    <div class="h-full rounded-full transition-all" style="width:${chkPct}%; background-color:${accentColor}"></div>
+                    <div class="h-full rounded-full" style="width:${chkPct}%; background-color:${accentColor}"></div>
                   </div>
                   <span class="text-[9px] font-mono text-zinc-500 dark:text-zinc-400">${doneChk}/${totalChk}</span>
                 </div>
@@ -2762,8 +3035,13 @@
       }).join('');
     }
 
+    // Cached state for O(1) 1-second countdown ticks (avoids rebuilding innerHTML every second)
+    let upNextCache = null; // { targetMs, ongoing, emptyMinuteKey }
+    let lastUpNextRenderKey = '';
+
     function renderUpNext() {
       const now = new Date();
+      const nowMs = now.getTime();
       const nowMins = now.getHours() * 60 + now.getMinutes();
       const nowSecs = now.getSeconds();
       let nextOcc = null;
@@ -2776,57 +3054,102 @@
           const endM = timeToMinutes(ev.endTime);
           if (offset === 0) {
             if (nowMins >= startM && nowMins < endM) {
-              nextOcc = { ev, offset, ongoing: true, diffSecs: (endM - nowMins) * 60 - nowSecs };
+              const diffSecs = (endM - nowMins) * 60 - nowSecs;
+              nextOcc = { ev, offset, ongoing: true, targetMs: nowMs + diffSecs * 1000 };
               break;
             }
             if (startM > nowMins) {
-              nextOcc = { ev, offset, ongoing: false, diffSecs: (startM - nowMins) * 60 - nowSecs };
+              const diffSecs = (startM - nowMins) * 60 - nowSecs;
+              nextOcc = { ev, offset, ongoing: false, targetMs: nowMs + diffSecs * 1000 };
               break;
             }
           } else {
             const diffSecs = offset * 86400 + (startM - nowMins) * 60 - nowSecs;
-            nextOcc = { ev, offset, ongoing: false, diffSecs };
+            nextOcc = { ev, offset, ongoing: false, targetMs: nowMs + diffSecs * 1000 };
             break;
           }
         }
         if (nextOcc) break;
       }
 
-      const cdEl = document.getElementById('upnext-countdown');
       const bodyEl = document.getElementById('upnext-body');
-
       if (!nextOcc) {
-        cdEl.textContent = 'Trống';
-        bodyEl.innerHTML = `<p class="text-xs text-zinc-500 dark:text-zinc-400">Không có lịch nào trong 7 ngày tới.</p>`;
+        upNextCache = { targetMs: 0, ongoing: false, emptyMinuteKey: Math.floor(nowMs / 60000) };
+        if (lastUpNextRenderKey !== '__EMPTY__' && bodyEl) {
+          lastUpNextRenderKey = '__EMPTY__';
+          bodyEl.innerHTML = `<p class="text-xs text-zinc-500 dark:text-zinc-400">Không có lịch nào trong 7 ngày tới.</p>`;
+        }
+        tickUpNextCountdown(false);
         return;
       }
 
-      const s = Math.max(0, nextOcc.diffSecs);
+      upNextCache = { targetMs: nextOcc.targetMs, ongoing: nextOcc.ongoing, emptyMinuteKey: -1 };
+      const ev = nextOcc.ev;
+      const dayTag = nextOcc.offset === 0
+        ? (nextOcc.ongoing ? 'Đang diễn ra' : 'Hôm nay')
+        : (nextOcc.offset === 1 ? 'Ngày mai' : `${nextOcc.offset} ngày nữa`);
+      const renderKey = `${ev.id}|${dayTag}|${ev.title}|${ev.startTime}|${ev.endTime}|${ev.locType}|${ev.location || ''}`;
+
+      // Only rebuild #upnext-body DOM when the upcoming event or its metadata actually changes
+      if (renderKey !== lastUpNextRenderKey && bodyEl) {
+        lastUpNextRenderKey = renderKey;
+        const locHtml = ev.location
+          ? `<div class="mt-2 pt-2 border-t border-zinc-900/10 dark:border-white/10 flex items-center justify-between gap-2 text-[11px] text-zinc-600 dark:text-zinc-300">
+               <span class="truncate">${ev.locType === 'online' ? 'Online: ' : ''}${escapeHtml(ev.location)}</span>
+               <button onclick="quickOpenLocation('${ev.id}')" class="px-2 py-0.5 rounded-lg bg-zinc-900/10 dark:bg-white/10 hover:bg-zinc-900/20 dark:hover:bg-white/20 text-[10px] font-semibold shrink-0 transition">${ev.locType === 'online' ? 'Mở link' : 'Maps'}</button>
+             </div>`
+          : '';
+
+        bodyEl.innerHTML = `
+          <div class="cursor-pointer group" onclick="openEditEventDrawer('${ev.id}')">
+            <p class="text-sm font-semibold text-zinc-900 dark:text-white leading-snug truncate group-hover:underline">${escapeHtml(ev.title)}</p>
+            <p class="text-[11px] font-mono text-zinc-500 dark:text-zinc-400 mt-0.5">${dayTag} • ${ev.startTime} – ${ev.endTime}</p>
+          </div>
+          ${locHtml}
+        `;
+      }
+
+      tickUpNextCountdown(false);
+    }
+
+    function tickUpNextCountdown(allowRecompute = true) {
+      if (allowRecompute && document.hidden) return;
+      const cdEl = document.getElementById('upnext-countdown');
+      if (!cdEl) return;
+
+      if (!upNextCache) {
+        if (allowRecompute) renderUpNext();
+        return;
+      }
+
+      const nowMs = Date.now();
+      if (upNextCache.targetMs === 0) {
+        if (allowRecompute && Math.floor(nowMs / 60000) !== upNextCache.emptyMinuteKey) {
+          renderUpNext();
+          return;
+        }
+        if (cdEl.textContent !== 'Trống') cdEl.textContent = 'Trống';
+        return;
+      }
+
+      const rawDiff = Math.floor((upNextCache.targetMs - nowMs) / 1000);
+      if (rawDiff < 0 && allowRecompute) {
+        renderUpNext();
+        return;
+      }
+
+      const s = Math.max(0, rawDiff);
       const hrs = Math.floor(s / 3600);
       const mins = Math.floor((s % 3600) / 60);
       const secs = s % 60;
       const cdStr = hrs >= 24
         ? `${Math.floor(hrs / 24)}d ${hrs % 24}h`
         : `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      const nextText = upNextCache.ongoing ? `Còn ${cdStr}` : `Sau ${cdStr}`;
 
-      cdEl.textContent = nextOcc.ongoing ? `Còn ${cdStr}` : `Sau ${cdStr}`;
-
-      const ev = nextOcc.ev;
-      const dayTag = nextOcc.offset === 0 ? (nextOcc.ongoing ? 'Đang diễn ra' : 'Hôm nay') : (nextOcc.offset === 1 ? 'Ngày mai' : `${nextOcc.offset} ngày nữa`);
-      const locHtml = ev.location
-        ? `<div class="mt-2 pt-2 border-t border-zinc-900/10 dark:border-white/10 flex items-center justify-between gap-2 text-[11px] text-zinc-600 dark:text-zinc-300">
-             <span class="truncate">${ev.locType === 'online' ? 'Online: ' : ''}${escapeHtml(ev.location)}</span>
-             <button onclick="quickOpenLocation('${ev.id}')" class="px-2 py-0.5 rounded-lg bg-zinc-900/10 dark:bg-white/10 hover:bg-zinc-900/20 dark:hover:bg-white/20 text-[10px] font-semibold shrink-0 transition">${ev.locType === 'online' ? 'Mở link' : 'Maps'}</button>
-           </div>`
-        : '';
-
-      bodyEl.innerHTML = `
-        <div class="cursor-pointer group" onclick="openEditEventDrawer('${ev.id}')">
-          <p class="text-sm font-semibold text-zinc-900 dark:text-white leading-snug truncate group-hover:underline">${escapeHtml(ev.title)}</p>
-          <p class="text-[11px] font-mono text-zinc-500 dark:text-zinc-400 mt-0.5">${dayTag} • ${ev.startTime} – ${ev.endTime}</p>
-        </div>
-        ${locHtml}
-      `;
+      if (cdEl.textContent !== nextText) {
+        cdEl.textContent = nextText;
+      }
     }
 
     function quickOpenLocation(evId) {
@@ -2905,12 +3228,20 @@
       const card = e.currentTarget.closest('.event-card') || e.currentTarget;
       const isTouch = e.pointerType === 'touch';
 
+      const colBounds = mode === 'move'
+        ? Array.from(document.querySelectorAll('.day-col')).map(col => {
+            const r = col.getBoundingClientRect();
+            return { date: col.dataset.date, left: r.left, right: r.right };
+          })
+        : [];
+
       dragState = {
         evId,
         origDateStr: dateStr,
         targetDateStr: dateStr,
         mode,
         card,
+        colBounds,
         pointerId: e.pointerId,
         isTouch,
         readyToDrag: !isTouch, // Mouse drags immediately; touch waits for 280ms long-press
@@ -2965,25 +3296,28 @@
       if (dragState.mode === 'move') {
         let newStart = dragState.origStartMins + deltaMins;
         newStart = Math.max(START_HOUR * 60, Math.min(END_HOUR * 60 - 1 - duration, newStart));
-        dragState.targetStartMins = newStart;
-        dragState.targetEndMins = newStart + duration;
+        if (newStart !== dragState.targetStartMins) {
+          dragState.targetStartMins = newStart;
+          dragState.targetEndMins = newStart + duration;
+          const topPx = ((newStart - START_HOUR * 60) / 60) * hourH;
+          dragState.card.style.top = `${topPx}px`;
+        }
 
-        const topPx = ((newStart - START_HOUR * 60) / 60) * hourH;
-        dragState.card.style.top = `${topPx}px`;
-
-        document.querySelectorAll('.day-col').forEach(col => {
-          const r = col.getBoundingClientRect();
-          if (e.clientX >= r.left && e.clientX <= r.right) {
-            dragState.targetDateStr = col.dataset.date;
+        for (let i = 0; i < dragState.colBounds.length; i++) {
+          const b = dragState.colBounds[i];
+          if (e.clientX >= b.left && e.clientX <= b.right) {
+            dragState.targetDateStr = b.date;
+            break;
           }
-        });
+        }
       } else if (dragState.mode === 'resize') {
         let newEnd = dragState.origEndMins + deltaMins;
         newEnd = Math.max(dragState.origStartMins + 15, Math.min(END_HOUR * 60 - 1, newEnd));
-        dragState.targetEndMins = newEnd;
-
-        const heightPx = Math.max(26, ((newEnd - dragState.origStartMins) / 60) * hourH);
-        dragState.card.style.height = `${heightPx}px`;
+        if (newEnd !== dragState.targetEndMins) {
+          dragState.targetEndMins = newEnd;
+          const heightPx = Math.max(26, ((newEnd - dragState.origStartMins) / 60) * hourH);
+          dragState.card.style.height = `${heightPx}px`;
+        }
       }
     }
 
@@ -3036,15 +3370,30 @@
       showToast('Đã cập nhật thời gian lịch trình', 'success');
     }
 
-    /* Direct Click-to-Add, Hover Ghost Preview & Vertical Drag-to-Select on Empty Grid */
+    /* Direct Click-to-Add, GPU Hover Ghost Preview (lastSlotKey) & Vertical Drag-to-Select */
     let slotSelectState = null;
+    let lastSlotKey = '';
+    let activeHoverGhost = null;
+    let activeGhostTimeSpan = null;
+    let lastGhostHeightPx = 0;
+    let lastSelectPreviewKey = '';
+    let activeSelectPreview = null;
+    let activeSelectRangeEl = null;
+    let activeSelectDurEl = null;
 
     function clearSlotHoverGhost() {
-      document.querySelectorAll('.slot-hover-ghost').forEach(el => el.remove());
+      lastSlotKey = '';
+      lastGhostHeightPx = 0;
+      if (activeHoverGhost && activeHoverGhost.parentNode) {
+        activeHoverGhost.parentNode.removeChild(activeHoverGhost);
+      }
     }
 
     function clearSlotSelectPreview() {
-      document.querySelectorAll('.slot-select-preview').forEach(el => el.remove());
+      lastSelectPreviewKey = '';
+      if (activeSelectPreview && activeSelectPreview.parentNode) {
+        activeSelectPreview.parentNode.removeChild(activeSelectPreview);
+      }
     }
 
     function getSnappedMinsFromY(colEl, clientY, snapMins = 30) {
@@ -3057,64 +3406,95 @@
     function updateSlotHoverGhost(colEl, clientY) {
       const hourH = getHourHeight();
       const startMins = getSnappedMinsFromY(colEl, clientY, 30);
+      const slotKey = `${colEl.dataset.date}_${startMins}_${hourH}`;
+      // Skip redundant mousemove events inside the same 30-min slot & day column
+      if (slotKey === lastSlotKey && activeHoverGhost && activeHoverGhost.parentNode === colEl) {
+        return;
+      }
+      lastSlotKey = slotKey;
+
       const endMins = Math.min(END_HOUR * 60 - 1, startMins + 60);
       const topPx = ((startMins - START_HOUR * 60) / 60) * hourH;
       const heightPx = Math.max(26, ((endMins - startMins) / 60) * hourH);
 
-      let ghost = colEl.querySelector('.slot-hover-ghost');
-      if (!ghost) {
-        clearSlotHoverGhost();
-        ghost = document.createElement('div');
-        ghost.className = 'slot-hover-ghost absolute inset-x-1 rounded-xl px-2 py-1 z-10 flex items-start justify-between';
-        colEl.appendChild(ghost);
+      if (!activeHoverGhost) {
+        activeHoverGhost = document.createElement('div');
+        activeHoverGhost.className = 'slot-hover-ghost absolute inset-x-1 rounded-xl px-2 py-1 z-10 flex items-start justify-between';
+        activeGhostTimeSpan = document.createElement('span');
+        activeGhostTimeSpan.className = 'text-[10px] font-mono font-semibold text-sky-600 dark:text-sky-300';
+        activeHoverGhost.appendChild(activeGhostTimeSpan);
       }
-      ghost.style.top = `${topPx}px`;
-      ghost.style.height = `${heightPx}px`;
-      ghost.innerHTML = `<span class="text-[10px] font-mono font-semibold text-sky-600 dark:text-sky-300">+ ${minutesToTime(startMins)}</span>`;
+
+      if (activeHoverGhost.parentNode !== colEl) {
+        colEl.appendChild(activeHoverGhost);
+      }
+      if (heightPx !== lastGhostHeightPx) {
+        lastGhostHeightPx = heightPx;
+        activeHoverGhost.style.height = `${heightPx}px`;
+      }
+      activeHoverGhost.style.transform = `translate3d(0, ${topPx}px, 0)`;
+      activeGhostTimeSpan.textContent = `+ ${minutesToTime(startMins)}`;
     }
 
     function renderSlotSelectPreview(colEl, startMins, endMins) {
       const hourH = getHourHeight();
+      const selectKey = `${colEl.dataset.date}_${startMins}_${endMins}_${hourH}`;
+      if (selectKey === lastSelectPreviewKey && activeSelectPreview && activeSelectPreview.parentNode === colEl) {
+        return;
+      }
+      lastSelectPreviewKey = selectKey;
+
       const topPx = ((startMins - START_HOUR * 60) / 60) * hourH;
       const heightPx = Math.max(24, ((endMins - startMins) / 60) * hourH);
 
-      let preview = colEl.querySelector('.slot-select-preview');
-      if (!preview) {
-        clearSlotSelectPreview();
-        preview = document.createElement('div');
-        preview.className = 'slot-select-preview absolute inset-x-1 rounded-xl px-2 py-1 z-25';
-        colEl.appendChild(preview);
+      if (!activeSelectPreview) {
+        activeSelectPreview = document.createElement('div');
+        activeSelectPreview.className = 'slot-select-preview absolute inset-x-1 rounded-xl px-2 py-1 z-25';
+        activeSelectRangeEl = document.createElement('div');
+        activeSelectRangeEl.className = 'text-[10px] font-mono font-semibold text-sky-700 dark:text-sky-200';
+        activeSelectDurEl = document.createElement('div');
+        activeSelectDurEl.className = 'text-[10px] text-sky-600/80 dark:text-sky-200/80';
+        activeSelectPreview.appendChild(activeSelectRangeEl);
+        activeSelectPreview.appendChild(activeSelectDurEl);
       }
-      preview.style.top = `${topPx}px`;
-      preview.style.height = `${heightPx}px`;
-      preview.innerHTML = `
-        <div class="text-[10px] font-mono font-semibold text-sky-700 dark:text-sky-200">+ ${minutesToTime(startMins)} – ${minutesToTime(endMins)}</div>
-        <div class="text-[10px] text-sky-600/80 dark:text-sky-200/80">${formatDuration(endMins - startMins)}</div>
-      `;
+
+      if (activeSelectPreview.parentNode !== colEl) {
+        colEl.appendChild(activeSelectPreview);
+      }
+      activeSelectPreview.style.height = `${heightPx}px`;
+      activeSelectPreview.style.transform = `translate3d(0, ${topPx}px, 0)`;
+      activeSelectRangeEl.textContent = `+ ${minutesToTime(startMins)} – ${minutesToTime(endMins)}`;
+      activeSelectDurEl.textContent = formatDuration(endMins - startMins);
     }
 
     function initGridSlotInteractions() {
       const dayColsContainer = document.getElementById('day-columns');
       if (!dayColsContainer) return;
 
-      // Desktop hover ghost preview
-      dayColsContainer.addEventListener('pointermove', (e) => {
-        if (e.pointerType !== 'mouse' || dragState || slotSelectState) return;
-        if (e.target.closest('.event-card')) {
-          clearSlotHoverGhost();
-          return;
-        }
-        const colEl = e.target.closest('.day-col');
-        if (!colEl) {
-          clearSlotHoverGhost();
-          return;
-        }
-        updateSlotHoverGhost(colEl, e.clientY);
-      });
+      const isTouchOnlyDevice = window.matchMedia
+        ? !window.matchMedia('(any-hover: hover)').matches
+        : ('ontouchstart' in window && navigator.maxTouchPoints > 0 && window.innerWidth < 1024);
 
-      dayColsContainer.addEventListener('pointerleave', () => {
-        clearSlotHoverGhost();
-      });
+      // Desktop-only hover ghost preview (completely disabled on mobile/tablet touch devices)
+      if (!isTouchOnlyDevice) {
+        dayColsContainer.addEventListener('pointermove', (e) => {
+          if (e.pointerType !== 'mouse' || dragState || slotSelectState) return;
+          if (e.target.closest('.event-card')) {
+            if (lastSlotKey) clearSlotHoverGhost();
+            return;
+          }
+          const colEl = e.target.closest('.day-col');
+          if (!colEl) {
+            if (lastSlotKey) clearSlotHoverGhost();
+            return;
+          }
+          updateSlotHoverGhost(colEl, e.clientY);
+        }, { passive: true });
+
+        dayColsContainer.addEventListener('pointerleave', () => {
+          if (lastSlotKey) clearSlotHoverGhost();
+        }, { passive: true });
+      }
 
       // Click-to-add & vertical drag-to-select on empty space
       dayColsContainer.addEventListener('pointerdown', (e) => {
@@ -3900,15 +4280,33 @@
       showToast('Đã xuất file .ics cho Google / Apple Calendar!', 'success');
     }
 
+    let html2canvasLoadPromise = null;
+    function ensureHtml2CanvasLoaded() {
+      if (typeof window.html2canvas === 'function') return Promise.resolve(window.html2canvas);
+      if (html2canvasLoadPromise) return html2canvasLoadPromise;
+      html2canvasLoadPromise = new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
+        s.async = true;
+        s.onload = () => resolve(window.html2canvas);
+        s.onerror = () => {
+          html2canvasLoadPromise = null;
+          reject(new Error('Không thể tải thư viện xuất ảnh PNG.'));
+        };
+        document.head.appendChild(s);
+      });
+      return html2canvasLoadPromise;
+    }
+
     async function exportCalendarPng() {
-      if (typeof html2canvas === 'undefined') {
-        showToast('Đang tải thư viện xuất ảnh, thử lại sau vài giây.', 'warning');
-        return;
-      }
-      showToast('Đang tạo ảnh PNG thời khóa biểu...', 'info');
       try {
+        if (typeof window.html2canvas !== 'function') {
+          showToast('Đang nạp công cụ xuất ảnh PNG...', 'info');
+          await ensureHtml2CanvasLoaded();
+        }
+        showToast('Đang tạo ảnh PNG thời khóa biểu...', 'info');
         const target = document.getElementById('calendar-capture-area');
-        const canvas = await html2canvas(target, {
+        const canvas = await window.html2canvas(target, {
           scale: 2,
           useCORS: true,
           backgroundColor: state.theme === 'dark' ? '#07090f' : '#ffffff'
@@ -4306,7 +4704,8 @@ Nếu ảnh mờ không có lịch trình nào, trả về mảng rỗng [].`;
       }
     });
 
-    window.addEventListener('DOMContentLoaded', () => {
+    function bootLocalAppImmediate() {
+      // 1. Paint LocalStorage state immediately (zero wait on network / Firebase SDK)
       loadBgSettings();
       loadState();
       pomoTotalSecs = (state.customPomoMinutes || 25) * 60;
@@ -4314,6 +4713,11 @@ Nếu ảnh mờ không có lịch trình nào, trả về mảng rỗng [].`;
       renderPomodoro();
       renderAll();
       initGridSlotInteractions();
+
+      const cachedUser = window.HseaCloud?.getUser?.();
+      if (cachedUser) {
+        window.__onCloudAuthChange(cachedUser);
+      }
 
       const dz = document.getElementById('ai-dropzone');
       if (dz) {
@@ -4341,12 +4745,33 @@ Nếu ảnh mờ không có lịch trình nào, trả về mảng rỗng [].`;
         scrollEl.scrollTop = state.density === 'standard' ? 6.5 * getHourHeight() : 0;
       }
 
-      setInterval(renderUpNext, 1000);
+      // Lightweight O(1) countdown tick (only updates textContent)
+      setInterval(() => tickUpNextCountdown(true), 1000);
       setInterval(() => {
-        renderCurrentTimeLine();
-        checkUpcomingNotifications();
+        if (!document.hidden) {
+          renderCurrentTimeLine();
+          checkUpcomingNotifications();
+        }
       }, 30000);
-    });
+
+      // 2. Start Firebase Auth & Firestore sync silently in background after first paint
+      const startCloudAfterPaint = () => {
+        setTimeout(() => {
+          window.HseaCloud?.initBackground?.();
+        }, 0);
+      };
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(startCloudAfterPaint);
+      } else {
+        startCloudAfterPaint();
+      }
+    }
+
+    if (document.readyState === 'loading') {
+      window.addEventListener('DOMContentLoaded', bootLocalAppImmediate, { once: true });
+    } else {
+      bootLocalAppImmediate();
+    }
   </script>
 </body>
 </html>
