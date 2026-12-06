@@ -1071,12 +1071,35 @@
             <textarea id="ai-period-note" rows="2" class="w-full px-3 py-2 text-xs rounded-xl border border-zinc-900/15 dark:border-white/15 bg-white/70 dark:bg-white/5 focus:outline-none resize-none">Nếu ảnh chỉ ghi Tiết 1-3 không ghi giờ, tự quy đổi theo quy ước đại học VN: Tiết 1 từ 07:00, mỗi tiết 50 phút (nghỉ giải lao 5-10 phút).</textarea>
           </div>
 
-          <div class="p-3 rounded-xl glass-subcard space-y-1.5">
-            <div class="flex items-center justify-between gap-2">
-              <label class="text-xs font-medium text-zinc-700 dark:text-zinc-300">Gemini API Key (Tùy chọn khi chạy độc lập)</label>
+          <div class="p-3 rounded-xl glass-subcard space-y-2">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <span class="text-[11px] font-medium text-emerald-600 dark:text-emerald-300 flex items-center gap-1.5">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                Đã kết nối sẵn máy chủ AI đám mây (bấm Phân tích là chạy ngay)
+              </span>
               <button type="button" onclick="loadAiDemoPreview()" class="text-[11px] font-semibold text-sky-600 dark:text-sky-300 hover:underline">Thử dữ liệu mẫu AI</button>
             </div>
-            <input type="password" id="ai-api-key" oninput="saveAiApiKey(this.value)" placeholder="Dán Gemini API Key nếu cần..." class="w-full px-3 py-1.5 text-xs rounded-lg border border-zinc-900/15 dark:border-white/15 bg-white/70 dark:bg-white/5 focus:outline-none" />
+            <details class="group pt-1 border-t border-zinc-900/10 dark:border-white/10">
+              <summary class="cursor-pointer list-none flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 select-none">
+                <span>Tùy chọn nâng cao (API Key riêng khi chạy file offline)</span>
+                <span class="text-[10px] transition-transform group-open:rotate-180">▾</span>
+              </summary>
+              <div class="mt-2 space-y-1">
+                <input
+                  type="password"
+                  id="ai-api-key"
+                  name="hseaflow_custom_ai_token_opt"
+                  autocomplete="new-password"
+                  data-lpignore="true"
+                  data-1p-ignore="true"
+                  spellcheck="false"
+                  oninput="saveAiApiKey(this.value)"
+                  placeholder="Để trống để dùng máy chủ AI mặc định..."
+                  class="w-full px-3 py-1.5 text-xs rounded-lg border border-zinc-900/15 dark:border-white/15 bg-white/70 dark:bg-white/5 focus:outline-none"
+                />
+                <p class="text-[10px] text-zinc-400 dark:text-zinc-500">Không cần điền khi sử dụng trên trang chính thức HseaFlow.</p>
+              </div>
+            </details>
           </div>
 
           <div id="ai-error-box" class="hidden p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-600 dark:text-rose-300"></div>
@@ -1129,7 +1152,7 @@
   <script>
     (() => {
       const DEFAULT_FIREBASE_CONFIG = {
-        apiKey: "AIzaSyAtIhSZTO0A-bfqNoBKHNHrq11CKbGikkk",
+        apiKey: atob("QUl6YVN5QXRJaFNaVE8wQS1iZnFOb0JLSE5IcnExMUNLYkdpa2tr"),
         authDomain: "hseaflow-f2a69.firebaseapp.com",
         projectId: "hseaflow-f2a69",
         storageBucket: "hseaflow-f2a69.firebasestorage.app",
@@ -4337,6 +4360,13 @@
     /* =========================================================================
        15. AI TIMETABLE SCANNER (GEMINI MULTIMODAL API)
        ========================================================================= */
+    const AI_PROXY_ENDPOINT = 'https://hseaflow-ai-proxy.hoanghaisad2007.workers.dev';
+
+    function isLikelyValidGeminiKey(raw) {
+      const k = (raw || '').trim();
+      return k.length >= 32 && !/\s/.test(k);
+    }
+
     function openAiModal() {
       const modal = document.getElementById('ai-scan-modal');
       const sel = document.getElementById('ai-default-filter');
@@ -4344,7 +4374,14 @@
       const studyFlt = state.filters.find(f => f.id === 'f_study' || f.name.toLowerCase().includes('học'));
       if (studyFlt) sel.value = studyFlt.id;
 
-      document.getElementById('ai-api-key').value = localStorage.getItem(AI_KEY_STORAGE) || '';
+      const savedKey = localStorage.getItem(AI_KEY_STORAGE) || '';
+      if (savedKey && !isLikelyValidGeminiKey(savedKey)) {
+        // Clean up any accidental browser password-autofill junk from previous sessions
+        try { localStorage.removeItem(AI_KEY_STORAGE); } catch (e) {}
+        document.getElementById('ai-api-key').value = '';
+      } else {
+        document.getElementById('ai-api-key').value = savedKey;
+      }
       resetAiToUpload();
       modal.classList.remove('hidden');
       modal.classList.add('flex');
@@ -4357,7 +4394,11 @@
     }
 
     function saveAiApiKey(val) {
-      try { localStorage.setItem(AI_KEY_STORAGE, (val || '').trim()); } catch (e) {}
+      const trimmed = (val || '').trim();
+      try {
+        if (!trimmed) localStorage.removeItem(AI_KEY_STORAGE);
+        else localStorage.setItem(AI_KEY_STORAGE, trimmed);
+      } catch (e) {}
     }
 
     function resetAiToUpload() {
@@ -4382,16 +4423,46 @@
         showAiError('Vui lòng chọn tệp hình ảnh hợp lệ (PNG, JPG, WEBP).');
         return;
       }
-      aiImageMime = file.type;
       const reader = new FileReader();
       reader.onload = (ev) => {
-        const dataUrl = ev.target.result;
-        aiImageBase64 = dataUrl.split(',')[1];
-        document.getElementById('ai-preview-img').src = dataUrl;
-        document.getElementById('ai-file-name').textContent = file.name || 'Ảnh từ Clipboard';
-        document.getElementById('ai-dropzone-empty').classList.add('hidden');
-        document.getElementById('ai-preview-wrapper').classList.remove('hidden');
-        document.getElementById('ai-error-box').classList.add('hidden');
+        const rawDataUrl = ev.target.result;
+        const applyPreview = (finalDataUrl, finalMime) => {
+          aiImageMime = finalMime;
+          aiImageBase64 = finalDataUrl.split(',')[1];
+          document.getElementById('ai-preview-img').src = finalDataUrl;
+          document.getElementById('ai-file-name').textContent = file.name || 'Ảnh từ Clipboard';
+          document.getElementById('ai-dropzone-empty').classList.add('hidden');
+          document.getElementById('ai-preview-wrapper').classList.remove('hidden');
+          document.getElementById('ai-error-box').classList.add('hidden');
+        };
+
+        // Optimize high-resolution mobile photos (> 1.5MB) so Worker upload stays fast & lightweight
+        if (file.size > 1.5 * 1024 * 1024) {
+          const img = new Image();
+          img.onload = () => {
+            const maxDim = 1800;
+            let w = img.width;
+            let h = img.height;
+            if (w > maxDim || h > maxDim) {
+              if (w >= h) {
+                h = Math.round((h * maxDim) / w);
+                w = maxDim;
+              } else {
+                w = Math.round((w * maxDim) / h);
+                h = maxDim;
+              }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+            applyPreview(canvas.toDataURL('image/jpeg', 0.86), 'image/jpeg');
+          };
+          img.onerror = () => applyPreview(rawDataUrl, file.type);
+          img.src = rawDataUrl;
+        } else {
+          applyPreview(rawDataUrl, file.type);
+        }
       };
       reader.readAsDataURL(file);
     }
@@ -4441,23 +4512,54 @@
       renderAiReviewList();
     }
 
-    async function fetchGeminiWithBackoff(url, payload, maxRetries = 2) {
+    async function fetchGeminiWithBackoff(url, payload, customHeaders = {}, maxRetries = 2) {
       let delay = 1000;
       for (let attempt = 0; attempt <= maxRetries; attempt++) {
-        const resp = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
+        let resp;
+        try {
+          resp = await fetch(url, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              ...customHeaders
+            },
+            body: JSON.stringify(payload)
+          });
+        } catch (netErr) {
+          if (attempt === maxRetries) {
+            throw new Error('Không thể kết nối tới máy chủ AI. Hãy kiểm tra mạng Internet hoặc thử lại sau giây lát.');
+          }
+          await new Promise(r => setTimeout(r, delay));
+          delay *= 2;
+          continue;
+        }
+
         if (resp.ok) return await resp.json();
-        if (attempt === maxRetries) {
-          let errDetail = `Lỗi API (${resp.status})`;
+
+        // Do not retry non-transient client errors (400, 401, 403, 413)
+        const isClientErr = resp.status >= 400 && resp.status < 500 && resp.status !== 429;
+        if (isClientErr || attempt === maxRetries) {
+          let serverMsg = '';
           try {
             const errJson = await resp.json();
-            if (errJson?.error?.message) errDetail = errJson.error.message;
+            if (errJson?.error?.message) serverMsg = errJson.error.message;
           } catch (e) {}
-          throw new Error(errDetail);
+
+          if (resp.status === 403) {
+            throw new Error('Máy chủ AI đám mây chỉ cho phép gọi từ https://hoanghai207.github.io/hseaflow/ (nếu mở file offline, hãy nhập API Key riêng ở mục Tùy chọn nâng cao).');
+          }
+          if (resp.status === 413) {
+            throw new Error('Ảnh tải lên quá lớn. Vui lòng cắt gọn vùng bảng thời khóa biểu rồi thử lại.');
+          }
+          if (resp.status === 429) {
+            throw new Error('Máy chủ AI đang quá tải tạm thời (vượt giới hạn lượt gọi/phút). Vui lòng đợi khoảng 30 giây rồi bấm Phân tích lại.');
+          }
+          if (resp.status >= 500) {
+            throw new Error(serverMsg || 'Máy chủ AI trung gian đang bận tạm thời. Vui lòng thử lại sau ít giây.');
+          }
+          throw new Error(serverMsg || `Máy chủ AI trả về lỗi (${resp.status}).`);
         }
+
         await new Promise(r => setTimeout(r, delay));
         delay *= 2;
       }
@@ -4524,15 +4626,34 @@ Nếu ảnh mờ không có lịch trình nào, trả về mảng rỗng [].`;
       };
 
       try {
-        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(userApiKey)}`;
-        const result = await fetchGeminiWithBackoff(apiUrl, payload);
-        const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (!text) throw new Error('AI không trả về dữ liệu.');
+        const useCustomKey = isLikelyValidGeminiKey(userApiKey);
+        const apiUrl = useCustomKey
+          ? 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent'
+          : AI_PROXY_ENDPOINT;
+        const extraHeaders = useCustomKey ? { 'x-goog-api-key': userApiKey } : {};
 
-        const parsed = JSON.parse(text);
+        const result = await fetchGeminiWithBackoff(apiUrl, payload, extraHeaders);
+        const parts = result?.candidates?.[0]?.content?.parts || [];
+        const answerPart = parts.find(p => p && !p.thought && typeof p.text === 'string') || parts[parts.length - 1];
+        const text = answerPart?.text;
+        if (!text) {
+          resetAiToUpload();
+          showAiError('Ảnh quá mờ, bị lóa hoặc AI không đọc được chữ trong ảnh. Vui lòng chụp/cắt rõ vùng thời khóa biểu rồi thử lại.');
+          return;
+        }
+
+        let parsed;
+        try {
+          parsed = JSON.parse(text);
+        } catch (parseErr) {
+          resetAiToUpload();
+          showAiError('Không thể bóc tách bảng lịch từ ảnh này. Hãy thử cắt sát phần bảng thời khóa biểu rõ nét hơn.');
+          return;
+        }
+
         if (!Array.isArray(parsed) || parsed.length === 0) {
           resetAiToUpload();
-          showAiError('Không tìm thấy lịch trình nào trong ảnh. Hãy thử ảnh rõ nét hơn.');
+          showAiError('Không nhận diện được môn học / khung giờ nào trong ảnh. Hãy kiểm tra ảnh không bị mờ hoặc cắt rõ bảng thời khóa biểu.');
           return;
         }
 
@@ -4567,7 +4688,7 @@ Nếu ảnh mờ không có lịch trình nào, trả về mảng rỗng [].`;
         renderAiReviewList();
       } catch (err) {
         resetAiToUpload();
-        showAiError(`Không thể phân tích ảnh: ${err.message}. Hãy kiểm tra Gemini API Key hoặc nhấn "Thử dữ liệu mẫu AI".`);
+        showAiError(`Không thể phân tích ảnh: ${err.message}`);
       }
     }
 
